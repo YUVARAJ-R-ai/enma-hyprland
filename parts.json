@@ -1,7 +1,7 @@
 {
  "hyprland-horror-lockscreen": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-horror-lockscreen.git",
-  "rev": "47887ab8fe7bdc35faed44a8873b896c26ca156b",
+  "rev": "108d61a6b2fdee1f30ac27f4246e05bf4cee6296",
   "hash": "a9300608e8e446115b496994fdaa960c96d76bea66ca0e0a73e540dc9e376d7a",
   "files": {
    "modules/gate": "shell/modules/gate",
@@ -14,7 +14,7 @@
  },
  "hyprland-animated-dock": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-animated-dock.git",
-  "rev": "ab002315c7b2cbebbe09910b38d284f089b934a7",
+  "rev": "2f196ca715fa77d482ecf75be76fcfaa8e07210f",
   "hash": "807c850d75463da1fdf893aa3edcf8220e289c44321e9af7d3f4f1695ddf577c",
   "files": {
    "services/themes": "shell/services/themes",
@@ -46,7 +46,7 @@
  },
  "hyprland-computer-use": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-computer-use.git",
-  "rev": "848f82cc7fce7630f3a2aa2f4f5a0a7ccd1a88f1",
+  "rev": "fe69eb610d133fced4758bdb3f9007e675e8aa80",
   "hash": "bf0be12a02655fc93b1f7fcc2a6d9efd50788bd464b08ffd0eb82aed26063679",
   "files": {
    "cockpit-mcp": "tools/cockpit-mcp",
@@ -57,7 +57,7 @@
  },
  "headless-hyprland": {
   "url": "https://github.com/YUVARAJ-R-ai/headless-hyprland.git",
-  "rev": "5fd63b6887d04f293ecef7f4ccbb33a85e626928",
+  "rev": "cbb9615a6a5aa99fad1b0da397dbdcdc8033f8a7",
   "hash": "e898f5be4aa2f868a090f0fd7d30df4b52760aa23b42b46e8230d822c0e470c0",
   "files": {
    "hidden_desktop.py": "tools/hidden/hidden_desktop.py"
