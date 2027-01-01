@@ -1,8 +1,8 @@
 {
  "hyprland-horror-lockscreen": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-horror-lockscreen.git",
-  "rev": "0f86af074a6b90ab86997cc3cb5a68d3ec247c8b",
-  "hash": "61f4be63f21333f1e397eb979dc1d26421b08f7d38d6f78c0bfbf3b930192bba",
+  "rev": "47887ab8fe7bdc35faed44a8873b896c26ca156b",
+  "hash": "a9300608e8e446115b496994fdaa960c96d76bea66ca0e0a73e540dc9e376d7a",
   "files": {
    "modules/gate": "shell/modules/gate",
    "tests/tst_gate.qml": "shell/tests/tst_gate.qml",
@@ -14,7 +14,7 @@
  },
  "hyprland-animated-dock": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-animated-dock.git",
-  "rev": "8f41e6bb570e0b89ec0c6d3222a694e404c6ba75",
+  "rev": "ab002315c7b2cbebbe09910b38d284f089b934a7",
   "hash": "807c850d75463da1fdf893aa3edcf8220e289c44321e9af7d3f4f1695ddf577c",
   "files": {
    "services/themes": "shell/services/themes",
@@ -34,7 +34,7 @@
  },
  "elan-04f3-0903-linux-driver": {
   "url": "https://github.com/YUVARAJ-R-ai/elan-04f3-0903-linux-driver.git",
-  "rev": "b3cffeb1aa34ec12c3564300b7bf743703c5cf6b",
+  "rev": "325c5d2588f78f3826df31b7924abf65c2daa28e",
   "hash": "4a3edc91ae1e081fc8e5864305190b854691b3f0cd8b7a804410600631d5dd46",
   "files": {
    "elan-0903-own-matching.patch": "nix/fingerprint/elan-0903-own-matching.patch",
@@ -46,7 +46,7 @@
  },
  "hyprland-computer-use": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-computer-use.git",
-  "rev": "9a678b17c531247960581334a709ab72741061cb",
+  "rev": "848f82cc7fce7630f3a2aa2f4f5a0a7ccd1a88f1",
   "hash": "bf0be12a02655fc93b1f7fcc2a6d9efd50788bd464b08ffd0eb82aed26063679",
   "files": {
    "cockpit-mcp": "tools/cockpit-mcp",
@@ -57,7 +57,7 @@
  },
  "headless-hyprland": {
   "url": "https://github.com/YUVARAJ-R-ai/headless-hyprland.git",
-  "rev": "51cff2772e8fd3a0cb822a53d3c043282905d991",
+  "rev": "5fd63b6887d04f293ecef7f4ccbb33a85e626928",
   "hash": "e898f5be4aa2f868a090f0fd7d30df4b52760aa23b42b46e8230d822c0e470c0",
   "files": {
    "hidden_desktop.py": "tools/hidden/hidden_desktop.py"
