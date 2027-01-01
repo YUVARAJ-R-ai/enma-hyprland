@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.core
+import qs.services.audio
 import qs.services.media
 import qs.services.pomodoro
 import "icons.js" as I
@@ -136,7 +137,7 @@ Item {
         Column {
             width: parent.width
             Level { width: parent.width; labelWidth: 78; visible: page.menu.light >= 0; name: "Brightness"; value: page.menu.light; onMoved: v => page.menu.setLight(v) }
-            Level { width: parent.width; labelWidth: 78; visible: page.menu.hasSound; name: "Volume"; value: page.menu.sound; onMoved: v => page.menu.setSound(v) }
+            Level { width: parent.width; labelWidth: 78; visible: page.menu.hasSound; name: pick ? Audio.where : "Volume"; pick: Audio.outputs.length > 1; value: page.menu.sound; onMoved: v => page.menu.setSound(v); onPicked: if (!page.menu.dryRun) Audio.next() }
         }
     }
 }

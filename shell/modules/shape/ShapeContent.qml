@@ -47,7 +47,7 @@ Item {
     readonly property Item page: view === "menu" ? menu : view === "ask" ? ask : view === "quest" ? questView : laterView
     readonly property real panelH: Math.max(plated ? 236 : 150, Math.round(page.implicitHeight) + pad[1] + pad[2])
     readonly property real half: plated ? (shape === "suit" ? 168 : 150) : small
-    property real small: Math.min(230, Math.max(92, (level ? 150 : restRow.implicitWidth / 2 + lead / 2 + 16)))
+    property real small: Math.min(230, Math.max(92, (level ? 172 : restRow.implicitWidth / 2 + lead / 2 + 16)))
     Behavior on small { NumberAnimation { duration: Theme.motion.swing; easing.type: Easing.OutExpo } }
     readonly property real lead: ({ parchment: 34, web: 28, ink: 22, poster: 20, wash: 18 })[shape] || 20     // room for the mark
 

@@ -6,6 +6,7 @@
   "default": "brush",
   "preload": true,
   "options": {
+    "follow": {"type": "bool", "default": true, "label": "Earphones take the sound when plugged in or connected"},
     "step": {"type": "int", "default": 5, "label": "Brightness step (%)", "min": 1, "max": 20, "step": 1, "unit": "%"}
   }
 }

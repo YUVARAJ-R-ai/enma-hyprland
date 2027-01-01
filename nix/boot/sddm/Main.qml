@@ -21,13 +21,50 @@ Rectangle {
     property date now: new Date()
 
     // The field is never disabled: a check that gives no answer must not lock anyone out.
-    function login() { failed = false; message = "Checking…"; sddm.login(user.text, password.text, session) }
+    // Enter with nothing typed asks for the finger. SDDM checks one thing at a time and silently drops a second one, so a
+    // password typed while the sensor waits is held, and goes in when the sensor is done or stays silent for too long.
+    property int misses: 0               // after 5 wrong fingers only the password counts, until the next start
+    readonly property bool finger: config.finger === "true" && misses < 5
+    property bool touching: false
+    property string held: ""
+    property bool counted: false         // SDDM reports one wrong finger twice
+    property string heard: ""            // what the sensor last said
+    property int patience: 14000         // the sensor itself stops after 10 seconds (nix/parts/fingerprint-lock.nix)
+    function login(word) {
+        if (touching) { if (word) { held = word; message = "The sensor stops in a moment, then your password goes in." } return }
+        failed = false
+        heard = ""
+        counted = false
+        touching = finger && !word
+        message = touching ? "Touch the sensor." : "Checking…"
+        waiting.interval = patience
+        waiting.restart()
+        sddm.login(user.text, word, session)
+    }
+    Timer {
+        id: waiting
+        onTriggered: {
+            const word = root.held
+            if (!root.touching) { if (root.message === "Checking…") root.message = "No answer yet. Press Enter again." }
+            else { root.touching = false; root.held = ""; if (word) root.login(word); else if (!root.failed) root.message = "" }
+        }
+    }
+    function fingerFailed() {
+        waiting.interval = 700           // SDDM says "failed" a little before it is free again
+        waiting.restart()
+        if (!counted && /failed|match/i.test(heard)) { counted = true; misses++ }
+        if (held) return
+        failed = true
+        message = /timed? ?out/i.test(heard) ? "The sensor stopped waiting. Press Enter to use it again, or type your password."
+            : misses >= 5 ? "Too many wrong fingers. Type your password." : /finger/i.test(heard) ? "Finger not recognised. Press Enter to try again, or type your password." : "The sensor can't be used, or no finger is saved. Type your password."
+        shake.restart()
+    }
 
     Connections {
         target: sddm
-        function onLoginFailed() { root.failed = true; root.message = "Wrong password. Try again."; password.text = ""; password.forceActiveFocus(); shake.restart(); if (art.item) (art.item as Item)["repaint"](0.62) }
+        function onLoginFailed() { if (root.touching) { root.fingerFailed(); return } waiting.stop(); root.failed = true; root.message = "Wrong password. Try again."; password.text = ""; password.forceActiveFocus(); shake.restart(); if (art.item) (art.item as Item)["repaint"](0.62) }
         function onLoginSucceeded() { root.message = "" }
-        function onInformationMessage(message) { root.failed = false; root.message = message }
+        function onInformationMessage(message) { if (root.touching) { if (/finger|time/i.test(message)) root.heard = message; return } root.failed = false; root.message = message }
     }
     Timer { interval: 60000 - Date.now() % 60000; running: true; repeat: true; onTriggered: { root.now = new Date(); interval = 60000 } }
     FontLoader { id: garamond; source: root.pictures + "/garamond.ttf" }
@@ -89,15 +126,24 @@ Rectangle {
             echoMode: TextInput.Password
             passwordCharacter: "•"
             Accessible.name: "Password"
-            onAccepted: root.login()   // empty is allowed: it starts the fingerprint reader
-            onTextEdited: root.message = ""
+            onAccepted: root.login(text)
+            onTextEdited: if (!root.touching) root.message = ""
             KeyNavigation.tab: sessionName
             KeyNavigation.backtab: user
+            rightPadding: root.finger ? 52 * root.u : 0
             Words { visible: !password.text; anchors.verticalCenter: parent.verticalCenter; text: "Password"; font.pixelSize: 24 * root.u; opacity: 0.6 }
+            Loader {   // in a file of its own: if it can't be drawn, the password line still works
+                active: root.finger
+                source: "Finger.qml"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                width: 36 * root.u; height: width
+                opacity: root.touching ? 1 : 0.6
+                onLoaded: { item.ink = Qt.binding(() => root.touching ? root.alarm : root.paper); item.pressed.connect(() => { root.login(""); password.forceActiveFocus() }) }
+            }
         }
         Words {
             width: parent.width; height: 60 * root.u; topPadding: 12; wrapMode: Text.Wrap
-            text: (root.message + (keyboard.capsLock ? " Caps Lock is on." : "")).trim()
+            text: ((root.message || (root.finger && !password.text ? "Or press Enter and touch the sensor." : "")) + (keyboard.capsLock ? " Caps Lock is on." : "")).trim()
             color: root.failed ? root.alarm : root.paper
         }
         SequentialAnimation {

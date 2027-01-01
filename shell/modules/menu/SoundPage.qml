@@ -37,6 +37,20 @@ Column {
     Head { text: "Speakers and headphones" }
     Repeater { model: Audio.outputs; Device {} }
     Repeater { model: Audio.asleep.filter(a => !a.input); Asleep {} }
+    SettingRow {
+        visible: !!Audio.jack && Audio.jack.ports.length > 1
+        title: "The laptop's own sound goes to"
+        sub: "For when the earphones are plugged in but the speaker keeps playing"
+        Repeater {
+            model: Audio.jack ? Audio.jack.ports : []
+            Chip { required property var modelData; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; active: modelData.index === Audio.jack.route; onClicked: Audio.route(modelData.index) }
+        }
+    }
+    SettingRow {
+        title: "Switch to earphones by itself"
+        sub: "When you plug them in or connect them. Pull them out, and the sound goes back to where it was."
+        Toggle { anchors.verticalCenter: parent.verticalCenter; checked: Audio.follow; onToggled: v => Settings.put("osd", "follow", v) }
+    }
     MenuText { x: 20; visible: !Audio.outputs.length; text: "No speakers found"; color: Theme.muted }
 
     Head { text: "Microphone" }

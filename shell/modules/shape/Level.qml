@@ -8,10 +8,14 @@ Item {
     property string name: ""
     property real value: 0
     property real labelWidth: 0          // several under each other: the same, so their lines start together
+    property bool pick: false            // the name is a button
     signal moved(real value)
+    signal picked()
 
     height: 26
-    Words { id: t; anchors.verticalCenter: parent.verticalCenter; width: lv.labelWidth || implicitWidth; text: lv.name; font.pixelSize: 15 }
+    Words { id: t; anchors.verticalCenter: parent.verticalCenter; width: lv.labelWidth || implicitWidth; text: lv.name; font { pixelSize: 15; underline: lv.pick && word.containsMouse }
+        MouseArea { id: word; anchors.fill: parent; enabled: lv.pick; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lv.picked(); Accessible.role: Accessible.Button; Accessible.name: lv.name + ": use another output"; Accessible.ignored: !lv.pick }
+    }
     Item {
         id: track
         anchors { left: t.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter }

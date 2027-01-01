@@ -8,6 +8,7 @@ import qs.services.notifs
 import qs.services.flightlog
 import qs.services.bt
 import qs.services.light
+import qs.services.audio
 import qs.services.media
 import "../../core/js/power.js" as P
 import "../../services/quick/quick.js" as Q
@@ -255,7 +256,7 @@ Item {
                 spacing: 6
                 Repeater {
                     model: root.sinks
-                    Chip { required property var modelData; text: modelData.description || modelData.name; width: Math.min(implicitWidth, col.width); active: root.sink === modelData; onClicked: Pipewire.preferredDefaultAudioSink = modelData }
+                    Chip { required property var modelData; text: Audio.label(modelData); width: Math.min(implicitWidth, col.width); active: root.sink === modelData; onClicked: Pipewire.preferredDefaultAudioSink = modelData }
                 }
             }
             Row {

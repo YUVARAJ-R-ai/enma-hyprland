@@ -44,4 +44,29 @@ TestCase {
         compare(A.asleep("oops"), [])
         compare(A.name({ description: "AB13X Headset Adapter Analog Stereo" }), "AB13X Headset Adapter")
     }
+
+    // ---- earphones in, earphones out ----
+    readonly property string spk: "alsa_output.pci-0000_03_00.6.analog-stereo"
+    readonly property string usb: "alsa_output.usb-Generic_AB13X-00.analog-stereo"
+    readonly property string hdmi: "alsa_output.pci-0000_03_00.1.hdmi-stereo"
+    function test_what_was_just_plugged_in() {
+        compare(A.plugged([spk], [spk, usb]), usb)
+        compare(A.plugged([spk, usb], [spk, usb, "bluez_output.0B_11.1"]), "bluez_output.0B_11.1")
+        compare(A.plugged(null, [spk, usb]), "")            // there from the start: the last choice stays
+        compare(A.plugged([spk, usb], [spk]), "")           // pulled out: the sound system goes back by itself
+        compare(A.plugged([usb], [usb, spk]), "")           // the laptop's own speaker woke up
+        compare(A.plugged([spk], [spk, hdmi]), "")          // a projector never takes the sound by itself
+    }
+    function test_the_earphone_jack() {
+        const port = (i, type, available) => ({ index: i, direction: "Output", description: type, available: available, info: [2, "port.type", type] })
+        const card = jack => [{ id: 49, info: { props: { "media.class": "Audio/Device", "device.name": "alsa_card.pci-0000_03_00.6" }, params: { EnumRoute: [port(2, "speaker", "unknown"), port(3, "headphones", jack)], Route: [port(2, "speaker", "unknown")] } } }]
+        compare(A.jack(JSON.stringify(card("no"))), { device: 49, card: "alsa_card.pci-0000_03_00.6", sink: "alsa_output.pci-0000_03_00.6.", plugged: false, ears: false, route: 2, ports: [{ index: 2, label: "speaker" }] })
+        const on = A.jack(JSON.stringify(card("yes"))); verify(on.plugged); compare(on.ports.length, 2)
+        compare(A.jack(JSON.stringify([{ id: 1, info: { props: { "media.class": "Audio/Device", "device.name": "x" }, params: { EnumRoute: [port(1, "hdmi", "yes")] } } }])), null)
+        compare(A.jack("oops"), null)
+    }
+    function test_short_names() {
+        compare(A.kind(usb, false), "Earphones"); compare(A.kind("bluez_output.0B_11.1", false), "Bluetooth"); compare(A.kind(hdmi, false), "Screen")
+        compare(A.kind(spk, false), "Speakers"); compare(A.kind(spk, true), "Earphones"); compare(A.kind("easyeffects_sink", false), "Sound")
+    }
 }

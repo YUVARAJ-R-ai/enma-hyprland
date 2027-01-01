@@ -59,7 +59,7 @@ var PAGES = [
     { id: "apps", label: "Apps", hint: "How each app follows the world", ids: [] },
     { id: "look", label: "Windows", hint: "Space, frames, corners and movement", ids: ["motion", "frames", "roll", "wartable", "stamp", "kitty"] },
     { id: "panels", label: "Dock and panels", hint: "What sits on the screen", ids: ["shape", "bar", "cockpit", "cmdline", "osd", "tray", "quick", "menu"] },
-    { id: "sound", label: "Sound and microphone", hint: "Where sound comes out, and what hears you", own: true, words: ["volume", "speakers", "headphones", "mute", "audio"], ids: [] },
+    { id: "sound", label: "Sound and microphone", hint: "Where sound comes out, and what hears you", own: true, words: ["volume", "speakers", "headphones", "earphones", "bluetooth", "jack", "mute", "audio"], ids: [] },
     { id: "screens", label: "Screens and projector", hint: "Duplicate, extend, size and place", own: true, words: ["display", "monitor", "duplicate", "extend", "mirror", "resolution", "presentation"], ids: ["display"] },
     { id: "media", label: "Music and video", hint: "Your videos and what you played", ids: ["music"] },
     { id: "notices", label: "Notifications", hint: "What may speak up, and how", ids: ["notify", "center", "personality"] },

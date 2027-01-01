@@ -25,3 +25,32 @@ function asleep(text) {
     });
     return out;
 }
+
+// ---- earphones in, earphones out ----
+function external(name) { return /^(bluez_output\.|alsa_output\.usb-)/.test(name); }
+// The output that was just plugged in or connected, or "". `before` null: the desktop has only just started.
+function plugged(before, now) {
+    var fresh = before ? now.filter(function (n) { return external(n) && before.indexOf(n) < 0; }) : [];
+    return fresh[fresh.length - 1] || "";
+}
+// The sound card with an earphone jack (from `pw-dump`), or null. `ears`: the sound goes to the jack now.
+function jack(text) {
+    var all;
+    try { all = JSON.parse(text); } catch (e) { return null; }
+    if (!Array.isArray(all)) return null;
+    function type(r) { var i = r.info || []; return String(i[i.indexOf("port.type") + 1] || ""); }
+    for (var k = 0; k < all.length; k++) {
+        var info = all[k].info || {}, p = info.props || {}, q = info.params || {}, name = String(p["device.name"] || "");
+        var outs = (q.EnumRoute || []).filter(function (r) { return r.direction === "Output"; });
+        var ear = outs.find(function (r) { return type(r) === "headphones"; });
+        if (!ear || !/^alsa_card\.[\w.:-]+$/.test(name)) continue;
+        var on = (q.Route || []).find(function (r) { return r.direction === "Output"; }) || {};
+        return { device: all[k].id, card: name, sink: name.replace("alsa_card.", "alsa_output.") + ".", plugged: ear.available === "yes", ears: on.index === ear.index, route: on.index,
+            ports: outs.filter(function (r) { return r.available !== "no"; }).map(function (r) { return { index: r.index, label: r.description }; }) };
+    }
+    return null;
+}
+// One word for where the sound goes.
+function kind(name, ears) {
+    return /^bluez_output\./.test(name) ? "Bluetooth" : /^alsa_output\.usb-/.test(name) || ears ? "Earphones" : /hdmi/.test(name) ? "Screen" : /^alsa_output\./.test(name) ? "Speakers" : "Sound";
+}

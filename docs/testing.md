@@ -187,9 +187,25 @@ A small model on this computer, page "Helper" in the dock (Super+Alt+A). It only
 
 Elan 04f3:0903, 80x80 pixels at 500 dpi, so about 4 x 4 mm. libfprint compares minutiae and needs about 10; one touch has 1 to 9. The driver in `nix/fingerprint/elan-0903-own-matching.patch` lays the ridges of a touch over 20 saved ones (all shifts, turns up to 32 degrees) and wants an agreement of 0.66.
 
-- Measured on 36 touches of 3 fingers: right finger 23 of 36 on the first touch (with 7 to 15 saved touches), wrong finger 0 of 180 tries, the best of those 0.59. A wrong touch gets in about 1 time in 500: an estimate from the tail of those scores, not a measurement. That is why it is for the lock screen only.
+- Measured on 36 touches of 3 fingers: right finger 23 of 36 on the first touch (with 7 to 15 saved touches), wrong finger 0 of 180 tries, the best of those 0.59. A wrong touch gets in about 1 time in 500: an estimate from the tail of those scores, not a measurement. That is why it is for the lock screen and the startup screen only, never for `sudo`.
 - Tried and dropped, no gain: bending one touch to fit the other, stitching saved touches together, subtracting a mirrored score, a picture of the empty sensor.
 - `tools/finger-scan` takes new scans (private: never commit them). `tools/fingerprint/build` makes a pretend sensor that replays them through the real driver and libfprint.
+
+## The startup screen: password or finger (2 Jan 2027)
+
+Type the password as always, or press Enter with nothing typed (or click the fingerprint) and touch the sensor within 10 seconds. After 5 wrong fingers only the password counts, until the next start.
+
+- SDDM checks one thing at a time and silently drops a second one. So a typed password never waits for the sensor, and one typed while the sensor waits is held and goes in right after it.
+- After every change to `nix/boot` or `nix/parts/fingerprint-lock.nix`: `nix build --no-link -L .#startup-test` (about 2 minutes). Two virtual computers sign in with the real SDDM and a pretend sensor. A mistake there locks the owner out.
+- A sign-in by finger doesn't open the keyring (stored app passwords), because the keyring needs the typed password. An app may ask for it once.
+
+## Earphones in, earphones out (2 Jan 2027)
+
+WirePlumber remembers the last choice by hand and lets it win over anything new, so new earphones got no sound. `services/audio` now chooses whatever was just plugged in or connected (USB, Bluetooth, the jack). Pulled out, WirePlumber goes back to the one before. A projector never takes the sound by itself.
+
+- By hand: click the word beside the volume in the dock (next output), the buttons in Quick settings, or Settings, Sound and microphone. There is also the switch that turns the automatic part off.
+- Right after a switch the loudness is never above 100%.
+- `tools/qs-test sound` plugs pretend earphones into a private sound system. Real ones can only be tried by the owner.
 
 ## The lock screen's night look (29 Dec 2026)
 

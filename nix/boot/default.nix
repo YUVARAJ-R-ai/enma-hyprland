@@ -12,7 +12,8 @@
   sddm = pkgs.runCommand "os-rise-sddm" {} ''
     t=$out/share/sddm/themes/os-rise
     mkdir -p $t/shaders
-    cp ${./sddm}/* ${gate}/Painting.qml $t/
+    cp --no-preserve=mode ${./sddm}/* ${gate}/Painting.qml $t/
+    ${lib.optionalString (lib.hasInfix "pam_fprintd" (config.security.pam.services.sddm.text or "")) "echo finger=true >>$t/theme.conf"}
     cp ${gate}/shaders/smile.frag.qsb ${gate}/shaders/seal.frag.qsb $t/shaders/
   '';
   grub = pkgs.runCommand "os-rise-grub" {nativeBuildInputs = [pkgs.grub2];} ''

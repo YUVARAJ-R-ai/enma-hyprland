@@ -35,6 +35,7 @@
           sed -i -E 's/(wlr_xdg_shell_create\([^,]+, )[0-9]+/\16/' cage.c
         '';
       });
+      startup-test = import ./nix/tests/startup.nix {inherit pkgs;};   # slow: a virtual computer, a few minutes
       qtquick3d = pkgs.qt6.qtquick3d;
       qmltestrunner = pkgs.qt6.qtdeclarative;   # for tools/test-all
       cinzel = pkgs.cinzel;

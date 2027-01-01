@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
 import qs.core
+import qs.services.audio
 import "../../services/quick/quick.js" as Q
 
 // Volume follows PipeWire events (no binds needed); brightness comes from the cockpit's
@@ -18,7 +19,7 @@ PanelWindow {
     // The living shape shows levels itself; the popup is for when it is off or failed.
     readonly property bool shapeOn: (Registry.status.shape || {}).state === "ready"
     function show(kind, v, muted) {
-        if (shapeOn) Bus.send("shape", "level", { name: kind === "brightness" ? "Brightness" : "Volume", value: v, muted: !!muted })
+        if (shapeOn) Bus.send("shape", "level", { name: kind === "brightness" ? "Brightness" : Audio.moved ? Audio.where : "Volume", value: v, muted: !!muted })
         else content.show(kind, v, muted)
     }
 
@@ -40,6 +41,7 @@ PanelWindow {
         function onVolumesChanged() { if (win.ready) win.show("volume", win.sink.audio.volume, win.sink.audio.muted) }
         function onMutedChanged() { if (win.ready) win.show("volume", win.sink.audio.volume, win.sink.audio.muted) }
     }
+    Connections { target: Audio; function onMovedChanged() { if (Audio.moved && win.ready && win.sink && win.sink.audio) win.show("volume", win.sink.audio.volume, win.sink.audio.muted) } }   // "Earphones 60%"
     Timer { interval: 2000; running: true; onTriggered: win.ready = true }   // ignore the startup values
 
     function brightness(dir) {

@@ -1,7 +1,8 @@
-# A finger counts only on the OS Rise lock screen. `username`: the owner's, from their flake.
+# A finger counts only on the OS Rise lock screen and the startup screen. `username`: the owner's, from their flake.
 {
   config,
   lib,
+  pkgs,
   username,
   ...
 }: {
@@ -20,6 +21,18 @@
         max-tries = 2;
         timeout = -1;
       };
+    };
+    # The startup screen: a typed password is checked as always, without the sensor. Only an empty one (Enter with nothing
+    # typed) asks for the finger: one touch, 10 seconds. Anything that goes wrong in the first line means "password".
+    sddm = lib.mkIf config.services.displayManager.sddm.enable {
+      text = lib.mkForce ''
+        auth [success=ignore default=1] ${config.security.pam.package}/lib/security/pam_exec.so quiet expose_authtok ${pkgs.writeShellScript "nothing-typed" ''[ -z "$(${pkgs.coreutils}/bin/head -c 1)" ]''}
+        auth [success=done default=die] ${config.services.fprintd.package}/lib/security/pam_fprintd.so max-tries=1 timeout=10
+        auth      substack      login
+        account   include       login
+        password  substack      login
+        session   include       login
+      '';
     };
   };
 }

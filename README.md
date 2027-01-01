@@ -37,6 +37,10 @@ Each part has a repo of its own, and most work without Enma:
 | [headless-hyprland](https://github.com/YUVARAJ-R-ai/headless-hyprland) | a desktop nobody sees, for tests and pictures |
 | [elan-04f3-0903-linux-driver](https://github.com/YUVARAJ-R-ai/elan-04f3-0903-linux-driver) | a driver for a fingerprint sensor |
 
+## Sound that follows your earphones
+
+Plug in or connect earphones and the sound moves there, with what is playing. Pull them out and it goes back. You can also choose by hand in the dock, in Quick settings and in Settings.
+
 ## Keys
 
 | Key | Opens |
@@ -102,4 +106,4 @@ Only the world **ink** comes with pictures, which were made for it. Worlds named
 
 ## Licence
 
-No licence is chosen yet. Until then you may read and try the code, but not reuse or republish it.
+[MIT](LICENSE): use it, change it and build on it. Keep the copyright notice. The fingerprint driver in `nix/fingerprint` is a change to libfprint and stays under its licence, LGPL 2.1 or later.
