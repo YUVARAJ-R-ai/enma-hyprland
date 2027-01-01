@@ -27,4 +27,5 @@ Something changed in OS Rise itself: commit on `main`, then the same steps 2 and
 - Nothing changes on the computer until step 3. Nothing updates by itself.
 - Something is broken after a restart: choose the entry before it in the boot menu. Then, in `My_os_rise`, `git revert` the bad commit and do steps 2 and 3. A part that was the cause must be fixed in its own folder first, or the next update brings the fault back.
 - Tests can't see everything: how it looks and feels, real sound, the real finger. After an install, try the thing that changed.
-- Never in any repo: fingerprint scans, film and game pictures, the lock screen's private picture, keys.
+- Never in any repo: fingerprint scans, keys, names and mail addresses.
+- The wallpapers, screenshots and films are public in `enma-hyprland`, on the branch `gallery`, so that an install doesn't download them. They are not under the MIT licence. New ones: `tools/pictures FOLDER`, look at each one, then copy them to that branch.

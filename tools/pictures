@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Takes the pictures and films for the GitHub pages, on a hidden desktop with made-up songs, tasks, agents and keys.
+  tools/pictures OUT_FOLDER [name or name* ...]      no names: everything. tools/pictures --list
+Nothing of the owner's shows: temporary home, pretend programs. Two hidden desktops at a time, like os-rise-shot itself."""
+import concurrent.futures
+import fnmatch
+import glob
+import json
+import os
+import pathlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+QS = ROOT / "shell/tests/qs"
+WORLDS = {"ink": 3, "ironman": 2, "loki": 1, "onepiece": 2, "sekiro": 2, "spiderman": 1, "thrones": 2}
+# In the steps, {o} is the picture's path without its ending.
+SHOT = "shot:{o}.png"
+PAM = next(iter(glob.glob("/nix/store/*-linux-pam-1*/lib/security")), "/lib/security")
+PORT = 8791   # the pretend quest server
+SCENES = {}
+
+
+def scene(name, steps, world="ironman", picture=0, mode="dark", waiting=False, modules={}):
+    SCENES[name] = dict(steps=steps, world=world, picture=picture, mode=mode, waiting=waiting, modules=modules)
+
+
+TERM = "exec:kitty -c ${OS_RISE_SETTINGS%/*}/current/kitty.conf -o font_family='JetBrains Mono' -o font_size=13 --title "
+WINDOWS = ["exec:sleep 0", TERM + "code @code@", "wait:1.6", TERM + "bars @bars@", "wait:1.2", TERM + "tree @tree@", "wait:1.8"]
+OFF = ["hypr:keyword cursor:invisible true", "move:1919,1100", "wait:.3"]   # the mouse out of the picture
+NAMES = list(WORLDS)
+RISE = 'exec:$OS_RISE_QS -p "$(dirname $OS_RISE_SETTINGS)/os-rise" ipc call '   # like ipc:, but words may hold spaces
+
+
+def some(k):
+    return NAMES[1:][k % 6]
+
+
+for w, n in WORLDS.items():
+    for p in range(n):
+        for m in ("dark", "light"):
+            scene(f"world-{w}-{p + 1}-{m}", [*OFF, "wait:1", SHOT, "ipc:shape open", "wait:2.5", "shot:{o}-dock.png"], w, p, m)
+    scene(f"windows-{w}", [*WINDOWS, *OFF, "wait:1", SHOT], w, modules={"motion": {"options": {"gaps": 46, "between": 12}}})
+    scene(f"cockpit-{w}", [*OFF, "ipc:cockpit open", "wait:2.5", SHOT], w, waiting=True)
+    scene(f"music-{w}", [*OFF, "global:music", "wait:3", SHOT], w)
+
+PAGES = ["worlds", "apps", "windows", "dock-and-panels", "sound-and-microphone", "screens-and-projector", "music-and-video", "notifications", "agents-and-quests", "lock-phone-and-keys", "computer"]
+for k, page in enumerate(PAGES):
+    scene(f"settings-{page}", ["global:menu", "wait:2", f"move:530,{411 + 56 * k}", "click", *OFF, "wait:1.2", SHOT], some(k // 2))
+for k, (page, at) in enumerate({"music-and-video": "media", "desktops": "desktops", "computer": "computer", "helper": "helper"}.items()):
+    scene(f"dock-{page}", [*(WINDOWS if page == "desktops" else []), *OFF, "ipc:shape open", "wait:4", SHOT], some(k), modules={"shape": {"options": {"start": at}}})
+scene("dock-search", [*OFF, "ipc:shape open", "wait:2", "type:se", "wait:1.5", SHOT], "thrones")
+for v in ("table", "flat"):
+    scene(f"overview-{v}", [*WINDOWS, *OFF, "global:overview", "wait:2.5", SHOT], "sekiro" if v == "table" else "loki", modules={"wartable": {"variant": v}})
+
+PANELS = {"quick-settings": "quick", "agents": "crew", "hunter": "hunter", "keys": "keys", "storage": "storehouse", "computer-health": "telemetry", "phone": "phone", "projector": "display", "apps": "cmdline"}
+for k, (name, key) in enumerate(PANELS.items()):
+    scene("menu-" + name, [*OFF, "global:" + key, "wait:3", SHOT], some(k), waiting=name == "agents", modules={"shape": {"options": {"quest": False}}})
+# Films, one at a time (a better raw quality than crf 12 makes the recorder miss frames); small ones for the page and a full-size one to watch. Needs wf-recorder and ffmpeg.
+REC = ["exec:echo $$ >{o}.pid; exec wf-recorder -r 60 -c libx264 -x yuv420p -p preset=ultrafast -p crf=12 -f {o}.mkv", "wait:1.2"]
+CUT = ["exec:kill -INT $(cat {o}.pid); rm {o}.pid", "wait:1"]
+for k, w in enumerate(WORLDS):
+    scene(f"film-dock-{w}", [*OFF, "wait:1.5", *REC, "ipc:shape open", "wait:3.2", "ipc:shape close", "wait:2", *CUT], w)
+    scene(f"film-change-{w}", [*OFF, "wait:1.5", *REC, f"ipc:world set {w}", "wait:4", *CUT], NAMES[k - 1])
+for d in ("stare", "signal", "cell", "eye", "horizon", "corridor", "thing"):
+    scene(f"film-lock-{d}", [*OFF, "ipc:gate lock", "wait:5", *REC, "keys:-d 190 letmein -s 900 -k Return", "wait:3.2", *CUT], "sekiro", 1, modules={"gate": {"options": {"design": d, "pamDir": "{d}/yes"}}})
+scene("film-wrong-password", [*OFF, "ipc:gate lock", "wait:5", *REC, "keys:-d 190 wrong -s 700 -k Return", "wait:4", *CUT], "sekiro", 1, modules={"gate": {"options": {"design": "corridor", "pamDir": "{d}/no"}}})
+scene("film-hold-super", [*OFF, "wait:1", *REC, "ipc:cockpit open", "wait:3.5", "ipc:cockpit close", "wait:1.5", *CUT], "ironman", waiting=True)
+scene("film-music", [*OFF, "wait:1", *REC, "global:music", "wait:6", "global:music", "wait:1.5", *CUT], "thrones")
+scene("menu-apps-prompt", [*OFF, "global:cmdline", "wait:2", SHOT], "onepiece", modules={"cmdline": {"variant": "prompt"}})
+NEWS = [("Mira", "Lunch at one?", "The usual place by the harbor."), ("Calendar", "Design review in 20 minutes", "Room 4"), ("atlas", "The login page is ready", "All 48 tests passed.")]
+POST = [RISE + f"notifs post {a!r} {b!r} {c!r}" for a, b, c in NEWS]
+scene("menu-notifications", [*OFF, *(x for p in POST for x in (p, "wait:.6")), "wait:8", "global:center", "wait:2.5", SHOT], "spiderman")
+scene("popup-notification", [*OFF, POST[0], "wait:1.8", SHOT], "onepiece")
+scene("popup-volume", [*OFF, "ipc:osd level volume 0.6", "wait:.6", SHOT], "ironman")
+scene("popup-agent-asks", [*OFF, RISE + "agents request r1 claude 'Delete the build folder' /work/lantern/build false", "wait:2.5", SHOT], "thrones")
+scene("popup-agent-question", [*OFF, "wait:3", SHOT], "loki", waiting=True)
+scene("popup-projector", [*OFF, "hypr:output create headless HDMI-A-1", "wait:3.5", SHOT], "sekiro")
+scene("popup-stop-agents", [*OFF, "global:abort", "wait:.35", SHOT], "spiderman")
+for d in ("stare", "signal", "cell", "eye", "horizon", "corridor", "thing"):
+    scene(f"lock-{d}", [*OFF, "ipc:gate lock", "wait:6", SHOT], modules={"gate": {"options": {"design": d}}})
+for v in ("painted", "scene"):
+    scene(f"lock-{v}", [*OFF, "ipc:gate lock", "wait:6", SHOT], modules={"gate": {"variant": v}})
+
+
+def programs(d):
+    """Pretend programs, so nothing real is asked or shown."""
+    def put(name, text):
+        (d / name).write_text(textwrap.dedent(text).lstrip())
+        (d / name).chmod(0o755)
+    now = int(time.time() * 1000)
+    agents = [("h1", "atlas", "Fix the login page", "claude", "PreToolUse", "working", 7), ("h2", "atlas", "Write the tests", "codex", "Stop", "done", 3),
+              ("h3", "lantern", "May I delete build/?", "claude", "PermissionRequest", "waiting", 1), ("h4", "harbor", "Plan the next version", "gemini", "PreToolUse", "working", 12)]
+    (d / "orca.json").write_text(json.dumps({"ok": True, "result": {"terminals": [
+        {"handle": h, "tabId": "t" + h, "leafId": "l", "worktreePath": "/work/" + p, "title": t, "agentIdentity": a} for h, p, t, a, *_ in agents]}}))
+    for name, calm in (("waiting", False), ("calm", True)):   # a waiting agent opens the dock by itself
+        entries = {f"t{h}:l": {"hookEventName": "PreToolUse" if calm and s == "waiting" else e, "stateStartedAt": now - m * 60000, "payload": {"state": "working" if calm and s == "waiting" else s}} for h, _, _, _, e, s, m in agents}
+        (d / f"{name}.json").write_text(json.dumps({"version": 2, "entries": entries}))
+    put("orca", f"#!/bin/sh\ncat {d}/orca.json\n")
+    put("kdeconnect", '#!/bin/sh\ncase "$*" in *--id-name-only*) echo "abc123 Pixel 9";; esac\n')
+    put("nmcli", """
+        #!/bin/sh
+        case "$*" in
+          *"wifi list"*) printf '*:Harbor House:92:WPA2\\n :Lantern Cafe:61:WPA2\\n :Library:44:\\n :Tram 7:23:WPA2\\n';;
+          *"connection show"*) printf 'Harbor House:802-11-wireless\\n';;
+          *"radio wifi"*) echo enabled;;
+        esac
+        """)
+    shutil.copy(QS / "music/fake-cava", d / "cava-bars")
+    shutil.copy(QS / "music/fake-player", d / "player")
+    shutil.copy(QS / "keys/fake-zepher", d / "zepher")
+    for name, module in (("yes", "pam_permit.so"), ("no", "pam_deny.so")):   # never the real password check
+        (d / name).mkdir()
+        (d / name / "login").write_text(f"auth required {PAM}/{module}\n")
+    put("brightness", "#!/bin/sh\necho 'screen,backlight,70,70%,100'\n")
+    G = 1 << 30
+    home = "/home/you/"
+    sizes = [("Videos", 96), ("Games", 71), ("projects", 38), ("Pictures", 22), ("Music", 14), ("Documents", 6), ("Videos/harbor-film", 61), ("Videos/talks", 21), ("Games/racer", 44), ("Games/puzzles", 18),
+             ("projects/lantern", 17), ("projects/atlas", 12), ("projects/harbor", 6), ("Pictures/2026", 15), ("Music/albums", 11)]
+    drive = lambda name, size, used, state="open", mount="": {"dev": "/dev/" + name, "disk": "Disk", "name": name, "size": size * G, "used": used * G, "avail": (size - used) * G, "mount": mount, "fs": "ext4", "state": state}
+    group = lambda cid, label, items, note="": {"id": cid, "label": label, "bytes": sum(i[1] for i in items) * G // 10, "note": note,
+                                                "items": [{"label": a, "path": home + a, "bytes": n * G // 10, "action": ""} for a, n in items]}
+    (d / "storage.json").write_text(json.dumps({
+        "drives": {"drives": [drive("Home", 480, 251, mount="/pretend/home"), drive("Films", 930, 390, mount="/pretend/films"), drive("Windows", 200, 0, "closed"), drive("Boot", 1, 0)]},
+        "tree": {"folder": "/pretend/home", "at": now - 300000, "total": 251 * G, "rows": [["/pretend/home/" + a, n * G, True] for a, n in sizes]},
+        "scan": {"scannedAt": now, "done": True, "categories": [group("cache", "App caches", [("browser", 31), ("pip", 18), ("thumbnails", 4)], "Apps build these again by themselves."), group("trash", "Trash", [("Trash in your home", 22)]),
+                 group("builds", "Build folders of projects you have not touched for a month", [("lantern/node_modules", 14), ("harbor/target", 41)]), group("downloads", "Downloads (largest)", [("harbor-film-draft.mp4", 27), ("system.iso", 26)])]}}))
+    put("python", f"""
+        #!/bin/sh
+        case "$1" in
+          */storehouse.py) exec {sys.executable} -c 'import json, sys; d = json.load(open(sys.argv[1])); print(json.dumps(d.get("tree" if sys.argv[2] == "measure" else sys.argv[2], {{}})))' {d}/storage.json "$2";;
+          *) exec {sys.executable} "$@";;
+        esac
+        """)
+    put("bars", f"#!/bin/sh\nexec python3 {d}/bars.py\n")
+    (d / "bars.py").write_text(textwrap.dedent("""
+        import math, os, time
+        w, h = os.get_terminal_size(); t0 = time.time(); print("\\x1b[?25l", end="")
+        while True:
+            t = time.time() - t0 + 2; rows = []
+            v = [abs(math.sin(x * .31 + t * 1.3) * .6 + math.sin(x * .13 - t * 2.1) * .4) * (1 - abs(x / w - .45) * .9) * h for x in range(w // 2)]
+            for y in range(h, 0, -1):
+                rows.append("\\x1b[3%dm" % (1 if y > h * .6 else 3 if y > h * .3 else 6) + "".join("█ " if b >= y else "▄ " if b >= y - .5 else "  " for b in v))
+            print("\\x1b[H" + "\\n".join(rows), end="", flush=True); time.sleep(1 / 30)
+        """))
+    put("tree", f"#!/bin/sh\ncd {ROOT} && eza --tree --level 2 --icons=always --color=always shell/core shell/modules/shape | head -40; sleep 600\n")
+    put("code", f"#!/bin/sh\ncd {ROOT} && exec nvim -u NONE -c 'syntax on | set nu nowrap notermguicolors laststatus=0 noshowcmd noruler shortmess+=FI' shell/modules/shape/shape.js\n")
+
+
+def clock():
+    """Ten past ten in the morning, whatever the time is now."""
+    want, t = 10 * 60 + 8, time.gmtime()
+    east = (want - t.tm_hour * 60 - t.tm_min) % 1440
+    west = -east if east <= 720 else 1440 - east
+    return f"DAY{'-' if west < 0 else ''}{abs(west) // 60}:{abs(west) % 60:02}"
+
+
+def stutters(film):
+    """How often a moving picture stood still for two to four frames. Longer is a rest, not a stutter."""
+    said = subprocess.run(["ffmpeg", "-i", str(film), "-vf", "mpdecimate=hi=64:lo=32:frac=0.01,showinfo", "-f", "null", "-"], capture_output=True, text=True).stderr
+    return late([float(t) for t in re.findall(r"pts_time:([0-9.]+)", said)])
+
+
+def late(times):
+    return sum(.025 < b - a < .08 for a, b in zip(times, times[1:]))
+
+
+def take(name, out, d, art):
+    s = SCENES[name]
+    modules = {"world": {"options": {"current": s["world"], "picture": s["picture"], "mode": s["mode"]}}, "nightwatch": {"enabled": False},
+               "personality": {"options": {"voice": "off"}}, "hunter": {"enabled": True}}
+    for k, v in s["modules"].items():
+        modules.setdefault(k, {}).update(v)
+    settings = d / f"{name}.json"
+    settings.write_text(json.dumps({"modules": modules}).replace("{d}", str(d)))
+    env = {"OS_RISE_PYTHON": d / "python", "OS_RISE_ORCA": d / "orca", "OS_RISE_ORCA_STATUS": d / ("waiting.json" if s["waiting"] else "calm.json"), "OS_RISE_KDECONNECT": d / "kdeconnect", "OS_RISE_NMCLI": d / "nmcli",
+           "OS_RISE_CAVA": d / "cava-bars", "OS_RISE_BRIGHTNESSCTL": d / "brightness", "PATH": f"{d}:{os.environ['PATH']}", "TZ": clock(), "PYTHONPATH": os.environ.get("JEEPNEY", "")}
+    hunter = [f"exec:printf 'http://127.0.0.1:{PORT}\\nhk_fake_read\\nhk_fake_write\\n' | {sys.executable} {ROOT}/shell/services/hunter/hunter.py connect"]
+    steps = [f"exec:{d}/player Spotify 'Night train to Harbor' 'The Low Sun' 241 87 file://{art}", *hunter, "wait:4"] + [
+        x.replace("{o}", str(out / name)).replace("@code@", str(d / "code")).replace("@bars@", str(d / "bars")).replace("@tree@", str(d / "tree")) for x in s["steps"]]
+    cmd = [sys.executable, str(ROOT / "tools/os-rise-shot"), "--set", str(settings), *(x for k, v in env.items() for x in ("--env", f"{k}={v}")), "--", *steps]
+    film, best, fewest = out / f"{name}.mkv", out / f"{name}.best.mkv", None
+    for _ in range(3 if name.startswith("film") else 1):   # other programs can make a film stutter: the best of three
+        film.unlink(missing_ok=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if r.returncode or not film.exists():
+            break
+        n = stutters(film)
+        if fewest is None or n < fewest:
+            fewest = n
+            film.replace(best)
+        if fewest <= 3:
+            break
+    if best.exists():
+        film.unlink(missing_ok=True)
+        best.replace(film)
+        # The recorder writes only when something moves, so the rest before and after is added. It also labels its brightness wrongly (pc).
+        look = ("fps=60,tpad=start_duration=0.6:stop_duration=0.8:start_mode=clone:stop_mode=clone,scale=in_color_matrix=bt601:in_range=tv:flags=accurate_rnd+full_chroma_int,format=gbrp,"
+                "scale={}:out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int,format=yuv420p")
+        say = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]
+        # three sizes: for a click, for a page with one film, for a table with many
+        for ending, size, preset in (("-full", "1920:1200", "6"), ("", "1280:800", "5"), ("-small", "800:500", "5")):
+            how = ["-c:v", "libsvtav1", "-preset", preset, "-crf", "27", "-loop", "0"]
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-bsf:v", "h264_metadata=video_full_range_flag=0", "-i", str(film), "-vf", look.format(size), *say, *how, str(out / f"{name}{ending}.avif")], check=True)
+        film.unlink()
+    bad = [l for l in r.stderr.splitlines() if "step failed" in l or "Error" in l or "error:" in l]
+    return name if fewest is None else f"{name} ({fewest} stutters)", r.returncode, bad
+
+
+def main(argv):
+    if argv[:1] == ["--list"] or not argv:
+        print(__doc__, *SCENES, sep="\n")
+        return 0
+    out = pathlib.Path(argv[0]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    names = [n for n in SCENES if not argv[1:] or any(fnmatch.fnmatch(n, p) for p in argv[1:])]
+    with tempfile.TemporaryDirectory(prefix="pictures") as t, concurrent.futures.ThreadPoolExecutor(1 if any(n.startswith("film") for n in names) else 2) as pool:
+        d = pathlib.Path(t)
+        programs(d)
+        from PIL import Image, ImageDraw
+        art = Image.new("RGB", (512, 512), "#1c2340")   # the made-up song's cover
+        p = ImageDraw.Draw(art)
+        for i in range(18):
+            p.ellipse((256 - 250 + i * 13, 190 - 250 + i * 13, 256 + 250 - i * 13, 190 + 250 - i * 13), fill=(28 + i * 12, 35 + i * 7, 64 + i * 2))
+        p.rectangle((0, 330, 512, 512), fill="#10142a")
+        for i in range(9):
+            p.rectangle((40 + i * 52, 372, 74 + i * 52, 400), fill="#ffc46b")
+        art.save(d / "cover.png")
+        quests = subprocess.Popen([sys.executable, str(ROOT / "tools/tests/fake_hunter.py"), "--port", str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        failed = 0
+        for name, code, bad in pool.map(lambda n: take(n, out, d, d / "cover.png"), names):
+            failed += bool(code or bad)
+            print("ok " if not (code or bad) else "BAD", name, *bad, flush=True)
+        quests.terminate()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
