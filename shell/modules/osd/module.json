@@ -1,0 +1,11 @@
+{
+  "id": "osd",
+  "kind": "surface",
+  "label": "Volume and brightness",
+  "variants": {"brush": "Osd.qml"},
+  "default": "brush",
+  "preload": true,
+  "options": {
+    "step": {"type": "int", "default": 5, "label": "Brightness step (%)", "min": 1, "max": 20, "step": 1, "unit": "%"}
+  }
+}

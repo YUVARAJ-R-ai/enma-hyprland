@@ -1,0 +1,27 @@
+{
+  "id": "quick",
+  "kind": "surface",
+  "label": "Quick settings",
+  "variants": { "panel": "Quick.qml" },
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "lecture_wifi": { "type": "bool", "default": true, "label": "Lecture: Wi-Fi" },
+    "lecture_dnd": { "type": "bool", "default": true, "label": "Lecture: do not disturb" },
+    "lecture_audio": { "type": "string", "default": "", "label": "Lecture: audio output (name contains; empty = keep)" },
+    "lecture_agents": { "type": "enum", "default": "quiet", "choices": ["normal", "quiet", "held"], "label": "Lecture: agents" },
+    "forge_wifi": { "type": "bool", "default": true, "label": "Forge: Wi-Fi" },
+    "forge_dnd": { "type": "bool", "default": true, "label": "Forge: do not disturb" },
+    "forge_audio": { "type": "string", "default": "", "label": "Forge: audio output" },
+    "forge_agents": { "type": "enum", "default": "normal", "choices": ["normal", "quiet", "held"], "label": "Forge: agents" },
+    "leisure_wifi": { "type": "bool", "default": true, "label": "Leisure: Wi-Fi" },
+    "leisure_dnd": { "type": "bool", "default": false, "label": "Leisure: do not disturb" },
+    "leisure_audio": { "type": "string", "default": "", "label": "Leisure: audio output" },
+    "leisure_agents": { "type": "enum", "default": "quiet", "choices": ["normal", "quiet", "held"], "label": "Leisure: agents" },
+    "nightwatch_wifi": { "type": "bool", "default": true, "label": "Night watch: Wi-Fi" },
+    "nightwatch_dnd": { "type": "bool", "default": true, "label": "Night watch: do not disturb" },
+    "nightwatch_audio": { "type": "string", "default": "", "label": "Night watch: audio output" },
+    "nightwatch_agents": { "type": "enum", "default": "held", "choices": ["normal", "quiet", "held"], "label": "Night watch: agents" },
+    "budsAddress": { "type": "string", "default": "", "label": "Earbuds Bluetooth address (one-press connect)" }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "telemetry",
+  "kind": "surface",
+  "label": "Telemetry",
+  "variants": { "panel": "Telemetry.qml" },
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "iot": { "type": "bool", "default": true, "label": "Listen for my ESP/IoT nodes (UDP 4210) while open" },
+    "docker": { "type": "bool", "default": true, "label": "Show running Docker containers" }
+  }
+}

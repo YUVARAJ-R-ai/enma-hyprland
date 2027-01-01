@@ -1,0 +1,11 @@
+{
+  "id": "agents",
+  "kind": "surface",
+  "label": "Agents on the desktop",
+  "variants": { "prompt": "Approvals.qml" },
+  "default": "prompt",
+  "preload": true,
+  "options": {
+    "actOn": { "type": "enum", "default": "own", "choices": ["own", "desktop"], "label": "Agents act on (own screen / my desktop)" }
+  }
+}

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Every test in one command, side by side: rules, Python, QML logic, qmllint, the modules in an isolated qs, and the Nix check.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
+runner="$(nix build --no-link --print-out-paths .#qmltestrunner | head -1)/bin/qmltestrunner"
+declare -A job
+start() { local n="$1"; shift; "$@" >"$out/$n" 2>&1 & job[$n]=$!; }
+start rules ./tools/os-rise-check
+start python python3 -m unittest discover -s tools/tests
+start logic env QT_QPA_PLATFORM=offscreen "$runner" -input shell/tests
+start lint ./tools/qml-lint
+start modules env OS_RISE_JOBS="${OS_RISE_JOBS:-3}" ./tools/qs-test
+start nix nix flake check --no-build
+fail=0
+for n in "${!job[@]}"; do
+  if wait "${job[$n]}"; then echo "ok      $n"; else echo "FAILED  $n"; grep -E "FAIL|Error|error" "$out/$n" | head -12; tail -n 12 "$out/$n"; fail=1; fi
+done
+exit $fail

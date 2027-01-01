@@ -1,0 +1,16 @@
+{
+  "id": "pomodoro",
+  "kind": "service",
+  "label": "Pomodoro",
+  "variants": {"main": "Main.qml"},
+  "default": "main",
+  "preload": true,
+  "options": {
+    "focus": {"type": "int", "default": 25, "label": "Focus (minutes)", "min": 5, "max": 180, "step": 5, "unit": " min"},
+    "short": {"type": "int", "default": 5, "label": "Short break (minutes)", "min": 1, "max": 60, "step": 1, "unit": " min"},
+    "long": {"type": "int", "default": 15, "label": "Long break (minutes)", "min": 5, "max": 120, "step": 5, "unit": " min"},
+    "rounds": {"type": "int", "default": 4, "label": "Rounds before the long break", "min": 1, "max": 12, "step": 1, "unit": ""},
+    "hold": {"type": "bool", "default": true, "label": "Hold messages while you focus. Urgent ones and agents still come through"},
+    "sound": {"type": "bool", "default": true, "label": "Sound at the end of a round"}
+  }
+}

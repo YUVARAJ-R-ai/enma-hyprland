@@ -1,0 +1,69 @@
+{
+  "id": "personality",
+  "kind": "service",
+  "label": "Personality",
+  "variants": {
+    "main": "Main.qml"
+  },
+  "default": "main",
+  "preload": true,
+  "options": {
+    "voice": {
+      "type": "enum",
+      "default": "sarcastic",
+      "choices": [
+        "sarcastic",
+        "plain",
+        "off"
+      ],
+      "label": "Voice"
+    },
+    "workApps": {
+      "type": "list",
+      "default": [
+        "kitty",
+        "code",
+        "codium",
+        "orca",
+        "jetbrains",
+        "obsidian",
+        "zathura",
+        "libreoffice",
+        "blender",
+        "kicad"
+      ],
+      "label": "Focus: work apps (window class)"
+    },
+    "driftSites": {
+      "type": "list",
+      "default": [
+        "YouTube",
+        "Instagram",
+        "Reels",
+        "Shorts",
+        "TikTok",
+        "Netflix",
+        "Twitch",
+        "Reddit",
+        "Prime Video",
+        "Hotstar"
+      ],
+      "label": "Drift: sites and apps (title or class)"
+    },
+    "bedtime": {
+      "type": "string",
+      "default": "23:30",
+      "label": "Bedtime (Night watch)"
+    },
+    "sounds": {
+      "type": "bool",
+      "default": false,
+      "label": "UI sounds"
+    },
+    "wake": {
+      "type": "string",
+      "default": "07:00",
+      "label": "Morning (Night watch ends)"
+    }
+  }
+}

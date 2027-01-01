@@ -1,0 +1,12 @@
+{
+  "id": "cockpit",
+  "kind": "surface",
+  "label": "Cockpit (hold Super)",
+  "variants": { "drawing": "Cockpit.qml" },
+  "default": "drawing",
+  "preload": true,
+  "options": {
+    "holdSuper": { "type": "bool", "default": true, "label": "Show while Super is held" },
+    "tapSuper": { "type": "bool", "default": true, "label": "A tap on Super opens the dock" }
+  }
+}

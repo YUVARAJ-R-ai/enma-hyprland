@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# qmllint with Quickshell's own Qt import paths (qs bundles its Qt). Fails on any warning.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=${OS_RISE_QS:+$(dirname "$(dirname "$OS_RISE_QS")")}; root=${root:-$(nix build --no-link --print-out-paths .#quickshell)}   # set these two and Nix is not asked
+q3d=${OS_RISE_QML3D:+${OS_RISE_QML3D%/lib/qt-6/qml}}; q3d=${q3d:-$(nix build --no-link --print-out-paths .#qtquick3d)}
+# PanelWindow & co. are declared uncreatable in qmltypes but resolved by qs at run time.
+args=(--uncreatable-type disable -I "$root/lib/qt-6/qml" -I "$q3d/lib/qt-6/qml" -I shell)
+for r in $(nix-store -qR "$root" "$q3d" | grep -E "qtdeclarative|qtwayland|qtsvg|qt5compat"); do
+  [ -d "$r/lib/qt-6/qml" ] && args+=(-I "$r/lib/qt-6/qml")
+done
+mapfile -t files < <(if [ $# -gt 0 ]; then printf '%s\n' "$@"; else find shell -name '*.qml' -not -path 'shell/tests/*' | sort; fi)
+out=$(qmllint "${args[@]}" "${files[@]}" 2>&1 || true)
+# Known gap in Quickshell's qmltypes: GlobalShortcut's base (PostReloadHook) isn't exported.
+# Only this exact file-level message is ignored; everything else still fails.
+out=$(echo "$out" | grep -vF 'PostReloadHook was not found. Did you add all imports and dependencies? [import]' || true)
+if echo "$out" | grep -qE "^(Warning|Error)"; then echo "$out"; exit 1; fi
+echo "qml-lint: ok (${#files[@]} files)"

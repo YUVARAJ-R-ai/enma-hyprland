@@ -1,0 +1,9 @@
+{
+  "id": "tray",
+  "kind": "surface",
+  "label": "Tray drawer",
+  "variants": { "drawer": "Tray.qml" },
+  "default": "drawer",
+  "preload": true,
+  "options": {}
+}

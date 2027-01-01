@@ -1,0 +1,12 @@
+{
+  "id": "frames",
+  "kind": "surface",
+  "label": "Window frames",
+  "variants": { "edge": "Frames.qml" },
+  "default": "edge",
+  "preload": true,
+  "options": {
+    "opening": { "type": "bool", "default": true, "label": "Flourish around a window as it opens" },
+    "landing": { "type": "bool", "default": true, "label": "While dragging (Super + drag), light up where the window will land" }
+  }
+}

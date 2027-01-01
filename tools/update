@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""The one way new things get into OS Rise: takes the parts' newest versions from GitHub, tests everything, and publishes.
+
+  tools/update               all parts
+  tools/update headless-hyprland  only this one
+  tools/update --no-push     take and test, but publish nothing
+
+If a test fails, everything is put back and nothing is published: your computer reads only the branch `stable`, which this moves."""
+import argparse
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from os_rise_check import parts  # noqa: E402
+
+
+def git(root, *a):
+    return subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def update(root, names, test, push):
+    if git(root, "status", "--porcelain"):
+        raise SystemExit("There are changes that aren't committed yet. Commit them first.")
+    if push and git(root, "branch", "--show-current") != "main":
+        raise SystemExit("Publishing works only from the branch main.")
+    if edited := parts.edited(root):
+        raise SystemExit("\n".join(edited))
+    new = []
+    try:
+        for n in names or parts.load(root):
+            with tempfile.TemporaryDirectory() as d:
+                if rev := parts.take(root, n, d + "/part"):
+                    new.append(f"{n} {rev}")
+        print("New: " + ", ".join(new) if new else "No part has a new version.", "Testing ...", flush=True)
+        if not test():
+            raise SystemExit("A test failed (see above). Nothing was published" + (", and the old versions are back." if new else "."))
+    except BaseException:
+        if new or git(root, "status", "--porcelain"):   # it was clean before, so all of this is ours
+            git(root, "reset", "-q", "--hard", "HEAD")
+            git(root, "clean", "-qfd")
+        raise
+    if new:
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "parts: " + ", ".join(new))
+    if push:
+        git(root, "push", "-q", "origin", "HEAD:main", "HEAD:stable")
+        print("Published. To install it:\n  cd ~/nixos-config && nix flake update os-rise && nixos-rebuild boot --flake .#nixos-y --sudo\nthen restart.")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--no-push", action="store_true")
+    ap.add_argument("parts", nargs="*", choices=[[], *parts.load(ROOT)], metavar="part")
+    a = ap.parse_args()
+    try:
+        update(ROOT, a.parts, lambda: subprocess.run([ROOT / "tools/test-all"]).returncode == 0, not a.no_push)
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"{' '.join(map(str, e.cmd[:6]))}: {(e.stderr or '').strip()}")

@@ -1,0 +1,18 @@
+{
+  "id": "motion",
+  "kind": "service",
+  "label": "Windows",
+  "variants": {"world": "Main.qml", "snap": "Main.qml", "glide": "Main.qml", "weight": "Main.qml"},
+  "default": "world",
+  "preload": true,
+  "options": {
+    "speed": {"type": "enum", "default": "world", "choices": ["world", "calm", "quick", "off"], "label": "Speed of window movement"},
+    "gaps": {"type": "int", "default": 10, "min": 0, "max": 60, "step": 2, "unit": " px", "label": "Space around windows"},
+    "between": {"type": "int", "default": 5, "min": 0, "max": 30, "step": 1, "unit": " px", "label": "Space between windows"},
+    "border": {"type": "int", "default": 2, "min": 0, "max": 8, "step": 1, "unit": " px", "label": "Frame thickness"},
+    "corners": {"type": "enum", "default": "world", "choices": ["world", "square", "soft", "round"], "label": "Window corners"},
+    "shadow": {"type": "bool", "default": true, "label": "Shadows under windows"},
+    "blur": {"type": "bool", "default": true, "label": "Blur behind the terminal and Luciole"},
+    "dim": {"type": "int", "default": 0, "min": 0, "max": 60, "step": 5, "unit": "%", "label": "Darken windows you are not using"}
+  }
+}

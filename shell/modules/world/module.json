@@ -1,0 +1,18 @@
+{
+  "id": "world",
+  "kind": "service",
+  "label": "World",
+  "variants": {"main": "Main.qml"},
+  "default": "main",
+  "preload": true,
+  "options": {
+    "current": {"type": "string", "default": "ink", "label": "World"},
+    "mode": {"type": "enum", "default": "dark", "choices": ["dark", "light"], "label": "Dark or light"},
+    "picture": {"type": "int", "default": 0, "label": "Wallpaper number"},
+    "corners": {"type": "enum", "default": "world", "choices": ["world", "square", "soft", "round"], "label": "Corners of panels and buttons"},
+    "auto": {"type": "bool", "default": false, "label": "Light by day, dark in the evening"},
+    "dayFrom": {"type": "int", "default": 7, "min": 0, "max": 23, "step": 1, "unit": ":00", "label": "Day starts at"},
+    "nightFrom": {"type": "int", "default": 19, "min": 0, "max": 23, "step": 1, "unit": ":00", "label": "Evening starts at"},
+    "change": {"type": "enum", "default": "never", "choices": ["never", "hourly", "daily"], "label": "Next wallpaper by itself"}
+  }
+}

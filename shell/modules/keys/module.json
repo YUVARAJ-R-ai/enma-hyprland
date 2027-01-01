@@ -1,0 +1,11 @@
+{
+  "id": "keys",
+  "kind": "surface",
+  "label": "Keys",
+  "variants": { "panel": "KeysPanel.qml" },
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "program": { "type": "string", "default": "zepher", "label": "Zepher program (a name, or a full path)" }
+  }
+}

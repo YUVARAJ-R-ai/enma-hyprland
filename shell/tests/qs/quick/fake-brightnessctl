@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = set ] && { echo "$*" >>"${0%/*}/light-calls"; exit; }
+echo "intel_backlight,backlight,40000,42%,96000"

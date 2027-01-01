@@ -1,0 +1,13 @@
+{
+  "id": "phone",
+  "kind": "surface",
+  "label": "Phone link",
+  "variants": {"panel": "PhonePanel.qml"},
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "lockWhenAway": {"type": "bool", "default": true, "label": "Lock when the phone leaves"},
+    "awaySeconds": {"type": "int", "default": 30, "label": "Seconds out of reach before locking", "min": 10, "max": 300, "step": 10, "unit": " s"},
+    "unlockNear": {"type": "bool", "default": false, "label": "Unlock when the phone is near (after one password unlock since boot)"}
+  }
+}

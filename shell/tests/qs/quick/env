@@ -1,0 +1,2 @@
+OS_RISE_NMCLI=@CFG@/fake-nmcli
+OS_RISE_BRIGHTNESSCTL=@CFG@/fake-brightnessctl

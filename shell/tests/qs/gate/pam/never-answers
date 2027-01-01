@@ -1,0 +1,2 @@
+auth required pam_exec.so quiet /run/current-system/sw/bin/sleep 6
+account required pam_permit.so

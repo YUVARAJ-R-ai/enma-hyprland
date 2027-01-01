@@ -1,0 +1,9 @@
+{
+  "id": "abort",
+  "kind": "surface",
+  "label": "Abort key",
+  "variants": { "flash": "Abort.qml" },
+  "default": "flash",
+  "preload": true,
+  "options": {}
+}

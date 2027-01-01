@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Builds libfprint with the driver and a pretend sensor that replays scans from finger-scan.
+#   nix develop nixpkgs#libfprint -c ./build LIBFPRINT_SOURCE WORKDIR
+#   WORKDIR/replay SCANS/right-index-{00..15} SCANS/right-index-{00..03} -- SCANS/left-index-00 ...
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; work="$(realpath -m "$2")"
+patch="$here/../elan-0903-own-matching.patch"; [ -f "$patch" ] || patch="$here/../../nix/fingerprint/elan-0903-own-matching.patch"   # its own repo, or inside OS Rise
+[ -d "$work/src" ] || { mkdir -p "$work"; cp -r "$1" "$work/src"; chmod -R u+w "$work/src"; cd "$work/src"
+patch -p1 <"$patch"; }
+cd "$work/src"
+[ -d build ] || meson setup build -Ddrivers=elan,elan_touch -Ddoc=false -Dgtk-examples=false -Dintrospection=false -Dinstalled-tests=false -Dudev_rules_dir="$work" -Dudev_hwdb_dir="$work"
+ninja -C build
+b=build/libfprint
+gcc -g -O1 -fsanitize=address "$here/replay.c" -I libfprint -I libfprint/nbis/include -I libfprint/nbis/libfprint-include -I $b -I build \
+  -Wl,--whole-archive $b/libfprint-drivers.a -Wl,--no-whole-archive $b/libfprint-2.so*.p/*.o $b/libfprint-private.a $b/libnbis.a -lm \
+  $(pkg-config --cflags --libs gusb gio-2.0 pixman-1 gudev-1.0 openssl) -o "$work/replay"

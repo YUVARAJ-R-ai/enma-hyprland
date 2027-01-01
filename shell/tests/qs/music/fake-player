@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""A fake MPRIS player for the hidden copy's private bus. Makes no sound. Needs python jeepney on PYTHONPATH.
+  fake-player NAME TITLE ARTIST LENGTH_S START_S [ART_URL] [paused]     prints every call it gets to stderr"""
+import os
+import sys
+import time
+
+from jeepney import DBusAddress, MessageType, new_error, new_method_return, new_signal
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import open_dbus_connection
+
+if "hidden" not in os.environ.get("HOME", ""):
+    sys.exit("only for os-rise-shot's private bus")
+name, title, artist, length, start = sys.argv[1:6]
+art = sys.argv[6] if len(sys.argv) > 6 else ""
+P = "org.mpris.MediaPlayer2.Player"
+st = {"play": "paused" not in sys.argv, "pos": float(start), "at": time.time(), "vol": .7, "n": 0}
+now = lambda: st["pos"] + (time.time() - st["at"] if st["play"] else 0)
+
+
+def props():
+    songs = [(title, artist), ("Paper lantern", "The Low Sun")]
+    s = songs[st["n"] % 2]
+    return {
+        "PlaybackStatus": ("s", "Playing" if st["play"] else "Paused"), "Position": ("x", int(now() * 1e6)), "Volume": ("d", st["vol"]),
+        "Rate": ("d", 1.0), "MinimumRate": ("d", 1.0), "MaximumRate": ("d", 1.0), "LoopStatus": ("s", "None"), "Shuffle": ("b", False),
+        **{k: ("b", True) for k in ("CanPlay", "CanPause", "CanSeek", "CanGoNext", "CanGoPrevious", "CanControl")},
+        "Metadata": ("a{sv}", {"mpris:trackid": ("o", f"/t/{st['n']}"), "xesam:title": ("s", s[0]), "xesam:artist": ("as", [s[1]]),
+                               "mpris:length": ("x", int(float(length) * 1e6)), "mpris:artUrl": ("s", art)}),
+    }
+
+
+c = open_dbus_connection(bus="SESSION")
+c.send_and_get_reply(message_bus.RequestName("org.mpris.MediaPlayer2." + name.lower().replace(" ", "")))
+me = DBusAddress("/org/mpris/MediaPlayer2", interface="org.freedesktop.DBus.Properties")
+while True:
+    m = c.receive()
+    if m.header.message_type != MessageType.method_call: continue
+    f = {k.name: v for k, v in m.header.fields.items()}
+    call, body = f.get("member"), m.body
+    if call == "GetAll":
+        d = props() if body[0] == P else {"Identity": ("s", name), "DesktopEntry": ("s", name.lower()), "CanQuit": ("b", False), "CanRaise": ("b", False), "HasTrackList": ("b", False), "SupportedUriSchemes": ("as", []), "SupportedMimeTypes": ("as", [])}
+        c.send(new_method_return(m, "a{sv}", (d,))); continue
+    if call == "Get":
+        c.send(new_method_return(m, "v", (props()[body[1]],))); continue
+    print(call, body, file=sys.stderr, flush=True)
+    if call in ("PlayPause", "Play", "Pause"): st.update(pos=now(), at=time.time(), play=not st["play"] if call == "PlayPause" else call == "Play")
+    elif call in ("Next", "Previous"): st.update(n=st["n"] + 1, pos=0, at=time.time())
+    elif call == "SetPosition": st.update(pos=body[1] / 1e6, at=time.time())
+    elif call == "Seek": st.update(pos=now() + body[0] / 1e6, at=time.time())
+    elif call == "Set" and body[1] == "Volume": st["vol"] = body[2][1]
+    elif call == "Set" and body[1] == "Position": st.update(pos=body[2][1] / 1e6, at=time.time())
+    else:
+        c.send(new_error(m, "org.freedesktop.DBus.Error.UnknownMethod")); continue
+    c.send(new_method_return(m))
+    c.send(new_signal(me, "PropertiesChanged", "sa{sv}as", (P, {k: v for k, v in props().items() if k != "Position"}, [])))
+    c.send(new_signal(DBusAddress("/org/mpris/MediaPlayer2", interface=P), "Seeked", "x", (int(now() * 1e6),)))

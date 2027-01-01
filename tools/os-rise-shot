@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""See and drive the cockpit without touching the real session. For agents and tests.
+The hidden desktop is tools/hidden/hidden_desktop.py; this starts the cockpit of this checkout on it. A sealed Hyprland draws to a virtual 1920x1200 monitor inside a compositor without a screen: no window ever opens on the owner's desktop. It has a temporary HOME, settings and message bus.
+Two at a time at most; others wait. Everything is removed at the end.
+
+  tools/os-rise-shot [--set settings.json] [--worlds dist/worlds] STEP...
+Steps: wait:1.5  shot:/abs/out.png  crop:X,Y,W,H,/abs/out.png  global:cmdline  ipc:"world set ironman"
+       hypr:"dispatch workspace 2"  exec:"kitty --hold true"  move:960,1150  click  rclick  drag:x1,y1,x2,y2  carry:x1,y1,x2,y2  drop  type:text  key:Escape  keys:"-M logo -k d -m logo" (wtype's own words)
+       frames:N,/abs/prefix (N pictures as fast as possible)  log (the cockpit's warnings)  blocked (system commands it tried)"""
+import argparse
+import hashlib
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools/hidden"))
+import hidden_desktop  # noqa: E402
+
+
+def built(attr):
+    """Asks Nix once per version of the flake. Every call to Nix writes to /nix/store, which cockpits before 28 Dec 2026 answer with a restart."""
+    key = hashlib.sha1((ROOT / "flake.nix").read_bytes() + (ROOT / "flake.lock").read_bytes() + attr.encode()).hexdigest()
+    note = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "os-rise-tools" / key
+    if note.exists() and os.path.exists(note.read_text()):
+        return note.read_text()
+    path = subprocess.run(["nix", "build", "--no-link", "--print-out-paths", attr], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()[0]
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(path)
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--set", help="settings.json to start with")
+    ap.add_argument("--worlds", default=str(ROOT / "dist/worlds"))
+    ap.add_argument("--env", action="append", default=[], help="KEY=VALUE for the cockpit, e.g. a fake OS_RISE_ORCA")
+    ap.add_argument("steps", nargs="+")
+    a = ap.parse_args()
+    qs, q3d = built(".#quickshell") + "/bin/qs", built(".#qtquick3d") + "/lib/qt-6/qml"
+    cockpit = []
+
+    def prepare(tmp, env):
+        cfg, settings = tmp / "os-rise", tmp / "settings.json"
+        shutil.copytree(ROOT / "shell", cfg, ignore=shutil.ignore_patterns("tests"))
+        subprocess.run(["chmod", "-R", "u+w", str(cfg)], check=True)
+        (cfg / "defaults.json").write_text("{}")
+        settings.write_text(pathlib.Path(a.set).read_text() if a.set else "{}")
+        for k in [k for k in env if k.startswith("OS_RISE_")]:
+            env.pop(k)
+        env.update(QML_IMPORT_PATH=q3d, OS_RISE_QS=qs, OS_RISE_SETTINGS=str(settings), OS_RISE_WORLDS=str(pathlib.Path(a.worlds).resolve()))
+        cockpit[:] = [qs, "-p", str(cfg)]
+        return cockpit
+
+    hidden_desktop.run(a.steps, conf=(ROOT / "tools/nested/hyprland.conf.in").read_text(), env=a.env, prepare=prepare,
+                       extra={"global": lambda v, do: do("hyprctl", "dispatch", "global", "os-rise:" + v),
+                              "ipc": lambda v, do: print(do(*cockpit, "ipc", "call", *v.split()))},
+                       cage=built(".#hidden-cage") + "/bin/cage", wtype=built("nixpkgs#wtype") + "/bin/wtype")
+
+
+main()

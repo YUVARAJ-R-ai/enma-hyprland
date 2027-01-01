@@ -1,0 +1,28 @@
+module Core
+singleton Theme 1.0 Theme.qml
+singleton Log 1.0 Log.qml
+singleton Registry 1.0 Registry.qml
+singleton Settings 1.0 Settings.qml
+ModuleHost 1.0 ModuleHost.qml
+CoreIpc 1.0 CoreIpc.qml
+Toggle 1.0 ui/Toggle.qml
+Segmented 1.0 ui/Segmented.qml
+Entrance 1.0 ui/Entrance.qml
+Spark 1.0 ui/Spark.qml
+Gauge 1.0 ui/Gauge.qml
+Frame 1.0 ui/Frame.qml
+Plate 1.0 ui/Plate.qml
+Label 1.0 ui/Label.qml
+LineIcon 1.0 ui/LineIcon.qml
+AppIcon 1.0 ui/AppIcon.qml
+PanelTitle 1.0 ui/PanelTitle.qml
+Chip 1.0 ui/Chip.qml
+ScreenChoices 1.0 ui/ScreenChoices.qml
+singleton PanelFocus 1.0 ui/PanelFocus.qml
+PanelShell 1.0 ui/PanelShell.qml
+singleton Paths 1.0 Paths.qml
+Shortcut 1.0 ui/Shortcut.qml
+Slider 1.0 ui/Slider.qml
+singleton Bus 1.0 Bus.qml
+singleton Sounds 1.0 Sounds.qml
+singleton Worlds 1.0 Worlds.qml

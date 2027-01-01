@@ -1,0 +1,11 @@
+{
+  "id": "kitty",
+  "kind": "service",
+  "label": "Terminal colours",
+  "variants": { "live": "Main.qml" },
+  "default": "live",
+  "preload": true,
+  "options": {
+    "socket": { "type": "string", "default": "/tmp/kitty", "label": "kitty listen_on socket prefix (patch 07 sets it)" }
+  }
+}

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+# Stand-in for hunter.py: notes how it was called and answers with a canned day.
+import datetime, json, pathlib, sys, time
+here = pathlib.Path(__file__).parent
+args = [a for a in sys.argv[2:] if not a.startswith("--")]
+with open(here / "calls", "a") as f:
+    f.write(" ".join(sys.argv[2:]) + "\n")
+on, at = str(datetime.date.today()), int(time.time() * 1000)
+quest = lambda i, t, r=None: {"id": i, "title": t, "due_date": on, "due_time": None, "important": False, "difficulty": "C", "xp": 150, "reported_at": r}
+if (here / "off").exists() or args[0] == "disconnect":
+    (here / "off").touch()
+    print(json.dumps({"connected": False, "canQuest": False, "canMoney": False, "parts": {}, "queue": [], "note": "", "again": 0, "busy": False, "events": [], "ok": True}))
+    sys.exit()
+bad = args == ["add", "refuse me"]
+reported = "done a" in (here / "calls").read_text()
+print(json.dumps({
+    "connected": True, "canQuest": True, "canMoney": False, "again": 0, "busy": False, "ok": not bad, "note": "Not like that." if bad else "",
+    "queue": [{"n": "7", "kind": "money", "quest": "x", "text": "₹45.00 Tea", "state": "aside", "why": "Add an account in the app first"}],
+    "events": [{"kind": "finished", "titles": ["Water the plants"], "quests": ["w"]}, {"kind": "level", "level": 8, "rank": "D"}] if args == ["sync"] and reported else [],
+    "parts": {} if args == ["show"] else {
+        "hunter": {"at": at, "on": on, "v": {"level": 23, "xp": 340, "xp_needed": 4600, "gold": 5, "streak": 3, "rank": "C", "streak_state": "safe", "checked_in": True}},
+        "quests": {"at": at, "on": on, "v": {"done": 0, "waiting": 0, "today_total": 2, "today": [quest("a", "Run <b>5k</b>", "2026-01-01T00:00:00Z" if reported else None), quest("b", "Read")]}}}}))

@@ -1,0 +1,14 @@
+{
+  "id": "nightwatch",
+  "kind": "surface",
+  "label": "Night watch",
+  "variants": {"frost": "Nightwatch.qml"},
+  "default": "frost",
+  "preload": true,
+  "options": {
+    "warmth": {"type": "int", "default": 35, "label": "Warmth after bedtime (0-100)", "min": 0, "max": 100, "step": 5, "unit": "%"},
+    "dim": {"type": "int", "default": 15, "label": "Dim after bedtime (0-100)", "min": 0, "max": 80, "step": 5, "unit": "%"},
+    "frost": {"type": "bool", "default": true, "label": "Frost at the screen edges"},
+    "comment": {"type": "bool", "default": true, "label": "One dry comment at bedtime"}
+  }
+}

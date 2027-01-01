@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for nmcli: a list, saved names, and connecting. Notes its arguments, never what it reads.
+echo "$*" >> "$(dirname "$0")/nmcli-calls"
+case "$*" in
+  *"connection show"*) printf "%s\n" "Home:802-11-wireless" "Cable:802-3-ethernet" ;;
+  *"connect Lab")
+    case "$*" in *--ask*) read -r pw ;; esac
+    [ "$pw" = "it's right \$x" ] && exit 0
+    echo "Error: Connection activation failed: Secrets were required, but not provided." >&2; exit 4 ;;
+  *"connect Home") exit 0 ;;
+  *"connect Gone") echo "Error: No network with SSID 'Gone' found." >&2; exit 10 ;;
+  *) printf "%s\n" "*:Home:80:WPA2" ":Cafe:40:" ":Lab:90:WPA3" ;;
+esac

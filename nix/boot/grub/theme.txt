@@ -1,0 +1,38 @@
+# OS Rise boot menu: a still picture on the left, the choices on the right.
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#000000"
+title-text: ""
+terminal-font: "OS Rise Regular 20"
+terminal-left: "10%"
+terminal-top: "15%"
+terminal-width: "80%"
+terminal-height: "70%"
+
++ boot_menu {
+  left = 56%
+  top = 30%
+  width = 42%
+  height = 50%
+  item_font = "OS Rise Regular 28"
+  item_color = "#b9a39c"
+  selected_item_color = "#fff3ec"
+  selected_item_pixmap_style = "select_*.png"
+  item_height = 44
+  item_spacing = 12
+  item_padding = 0
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  scrollbar = false
+}
+
++ label {
+  id = "__timeout__"
+  left = 56%+30
+  top = 84%
+  width = 42%
+  font = "OS Rise Regular 20"
+  color = "#a48f88"
+  text = "Starts the marked one in %d seconds"
+}

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Run each shell/tests/qs/<case>/shell.qml in an isolated qs: no display (offscreen),
+# empty env (no WAYLAND_DISPLAY / HYPRLAND_INSTANCE_SIGNATURE), temp HOME/XDG dirs.
+# It never touches the live session or ~/.config.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+# The pinned qs + Quick3D from this flake (same Qt build as what ships); never mix Qt builds.
+QS="${OS_RISE_QS:-$(nix build --no-link --print-out-paths .#quickshell)/bin/qs}"
+QML3D="${OS_RISE_QML3D:-$(nix build --no-link --print-out-paths .#qtquick3d)/lib/qt-6/qml}"
+export OS_RISE_QS="$QS" OS_RISE_QML3D="$QML3D"
+only="${1:-}"
+if [ -z "$only" ]; then   # all cases, six at a time (each has its own temp home and qs)
+  if printf '%s\n' shell/tests/qs/*/shell.qml | sed 's#.*/qs/\(.*\)/shell.qml#\1#' | xargs -P "${OS_RISE_JOBS:-6}" -n 1 "$0" | grep -v '^qs-test: ok$'; [ "${PIPESTATUS[2]}" -eq 0 ]; then
+    echo "qs-test: ok"; exit 0
+  fi
+  echo "qs-test: FAILED"; exit 1
+fi
+fail=0
+for dir in shell/tests/qs/*/; do
+  [ -f "$dir/shell.qml" ] || continue
+  name=$(basename "$dir")
+  [ "$name" != "$only" ] && continue
+  rt=$(mktemp -d /tmp/osr.XXXXXX) # short path: unix socket paths are limited to 108 chars
+  tmp=$(mktemp -d)
+  mkdir -p "$tmp/home"
+  settings="$tmp/config/os-rise/settings.json"
+  if [ -f "$dir/settings.seed" ]; then mkdir -p "$(dirname "$settings")"; cp "$dir/settings.seed" "$settings"; fi
+  # qs only resolves imports inside its config folder, so assemble one that mirrors shell/.
+  cfg="$tmp/cfg"; mkdir -p "$cfg"
+  cp -r "$dir/." "$cfg/"; cp -r shell/core "$cfg/core"; cp -r shell/tests/qs/lib "$cfg/lib"
+  for d in services assets worlds; do [ -d "shell/$d" ] && cp -r "shell/$d" "$cfg/$d"; done
+  # A case may load real modules: one id per line in use-modules.
+  if [ -f "$dir/use-modules" ]; then
+    mkdir -p "$cfg/modules"
+    while read -r id; do [ -n "$id" ] && cp -r "shell/modules/$id" "$cfg/modules/$id"; done <"$dir/use-modules"
+    python3 -c 'import json,sys; print(json.dumps(sorted(l.strip() for l in open(sys.argv[1]) if l.strip())))' "$dir/use-modules" >"$cfg/modules.json"
+  fi
+  # Every case sees a half-full disk: the real one (often near full) must never decide a test.
+  mkdir -p "$tmp/bin"
+  printf '%s\n' '#!'"$(command -v bash)" 'echo "Mounted on 1B-blocks Used Avail"' \
+    'for a in "$@"; do case "$a" in /*) echo "$a 100000000000 50000000000 50000000000";; esac; done' >"$tmp/bin/df"
+  chmod +x "$tmp/bin/df"
+  log="$tmp/out.log"
+  # A case may add env vars: KEY=VALUE per line in `env`, @CFG@ = the assembled config folder.
+  extra=()
+  if [ -f "$dir/env" ]; then while IFS= read -r l; do [ -n "$l" ] && extra+=("${l//@CFG@/$cfg}"); done <"$dir/env"; fi
+  env -i "${extra[@]}" PATH="$tmp/bin:$PATH" HOME="$tmp/home" XDG_RUNTIME_DIR="$rt" XDG_CONFIG_HOME="$tmp/config" \
+    OS_RISE_SETTINGS="$settings" OS_RISE_TMP="$tmp" QT_QPA_PLATFORM=offscreen QML_IMPORT_PATH="$QML3D" XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" \
+    "$QS" -p "$cfg" >"$log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 ${OS_RISE_TEST_WAIT:-200}); do grep -q "TEST DONE" "$log" && break; sleep 0.1; done
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  results=$(grep -oE "TEST (PASS|FAIL).*" "$log")
+  # QML engine warnings fail the case (they hide broken delegates); expected-warnings allowlists fixtures.
+  warns=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E "(WARN|ERROR) +scene" || true)
+  [ -n "$warns" ] && [ -f "$dir/expected-warnings" ] && warns=$(echo "$warns" | grep -vFf "$dir/expected-warnings" || true)
+  if [ -n "$warns" ]; then results="$results"$'\n'"TEST FAIL qml-warnings: $(echo "$warns" | head -5)"; fi
+  echo "$results" | sed "s/^/[$name] /"
+  if ! grep -q "TEST DONE" "$log"; then echo "[$name] TEST FAIL: no TEST DONE in time"; tail -20 "$log"; fail=1
+  elif echo "$results" | grep -q "TEST FAIL"; then fail=1; grep -E "WARN|ERROR" "$log" | head -10; fi
+  rm -rf "$rt" "$tmp"
+done
+[ $fail -eq 0 ] && echo "qs-test: ok" || { echo "qs-test: FAILED"; exit 1; }

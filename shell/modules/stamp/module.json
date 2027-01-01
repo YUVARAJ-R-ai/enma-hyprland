@@ -1,0 +1,17 @@
+{
+  "id": "stamp",
+  "kind": "surface",
+  "label": "Seal Stamp",
+  "variants": {
+    "seal": "Seal.qml"
+  },
+  "default": "seal",
+  "preload": true,
+  "options": {
+    "show": {
+      "type": "bool",
+      "default": false,
+      "label": "A big kanji when you switch desktop (the dock already says which)"
+    }
+  }
+}

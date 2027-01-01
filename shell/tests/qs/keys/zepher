@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The fake Zepher (a copy of the Zepher project's own) in the mode written in ./mode. Notes each call in ./calls, what
+# came in on stdin in ./stdin, and which process watches in ./watching.
+d=$(dirname "$0")
+export FAKE_ZEPHER; FAKE_ZEPHER=$(cat "$d/mode" 2>/dev/null || echo ok)
+echo "$*" >>"$d/calls"
+case $2 in
+  add | replace) cat >"$d/stdin"; if [ "$2" = add ] && [ "$3" = TAKEN ]; then echo '{"version":1,"ok":false,"error":{"code":"already_exists","message":"That name has another value."}}'; exit 10; fi ;;
+  watch) echo $$ >"$d/watching"; export FAKE_ZEPHER_SECONDS=1 ;;
+esac
+exec "$d/fake-zepher" "$@" </dev/null

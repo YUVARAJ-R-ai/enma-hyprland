@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""OWNER-RUN. Copies your worlds to where OS Rise reads them; the first time it also patches ~/nixos-config. It never rebuilds.
+
+  tools/install-worlds             say what will happen, ask, do it, print the rebuild command
+  tools/install-worlds --dry-run   say what would happen and change nothing
+  --config DIR / --data DIR        use other folders than ~/nixos-config and ~/.local/share/os-rise/worlds"""
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PATCH = ROOT / "nix/diffs/12-worlds-install.patch"
+SOURCE = ROOT / "dist/worlds"
+
+
+def apply(config, *args):
+    r = subprocess.run(["git", "apply", *args, str(PATCH)], cwd=config, capture_output=True, text=True)
+    return r.returncode == 0, r.stderr.strip()
+
+
+def ids(folder):
+    try:
+        return json.loads((folder / "index.json").read_text())
+    except FileNotFoundError:
+        return []
+
+
+def copy_worlds(data):
+    """Adds or refreshes our worlds; others already installed there stay, and stay listed."""
+    data.mkdir(parents=True, exist_ok=True)
+    for d in SOURCE.iterdir():
+        if d.is_dir():
+            shutil.copytree(d, data / d.name, dirs_exist_ok=True, copy_function=shutil.copyfile)
+    merged = list(dict.fromkeys(ids(SOURCE) + ids(data)))
+    tmp = data / "index.json.new"
+    tmp.write_text(json.dumps(merged) + "\n")
+    tmp.replace(data / "index.json")
+
+
+def agreed():
+    try:
+        return input("Type yes to go ahead: ").strip().lower() == "yes"
+    except EOFError:
+        return False
+
+
+def rebuild(config):
+    print("\nNow run this yourself. It gets the next start ready and leaves the running desktop alone:\n")
+    print(f"  cd {config} && nix flake update os-rise && nixos-rebuild boot --flake .#nixos-y --sudo")
+    print("\nThen restart. If anything is wrong, restart again and pick the previous entry in the boot menu.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--config", type=pathlib.Path, default=pathlib.Path.home() / "nixos-config")
+    ap.add_argument("--data", type=pathlib.Path,
+                    default=pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "os-rise/worlds")
+    a = ap.parse_args()
+    a.config, a.data = a.config.resolve(), a.data.resolve()
+    if os.geteuid() == 0:
+        sys.exit("Run this as yourself, not with sudo.")
+    if not (a.config / "flake.nix").is_file():
+        sys.exit(f"No NixOS config in {a.config}. Nothing was changed.")
+    installed = "os-rise" in (a.config / "flake.nix").read_text()
+
+    worlds = ids(SOURCE)
+    if not worlds:
+        sys.exit(f"No worlds in {SOURCE}: build them with tools/worlds/build first. Nothing was changed.")
+    if not installed:
+        ok, err = apply(a.config, "--check")
+        if not ok:
+            sys.exit(f"The patch does not fit {a.config}; it has changed since the patch was made. Nothing was changed.\n{err}")
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    print("This will:")
+    print(f"  1. copy {len(worlds)} worlds ({', '.join(worlds)}) to {a.data}")
+    if installed:
+        print(f"  2. leave {a.config} alone: OS Rise is already in it")
+    else:
+        print(f"  2. change these files in {a.config} (your own uncommitted changes stay):")
+        for line in PATCH.read_text().splitlines():
+            if line.startswith("+++ b/"):
+                print("       " + line[6:])
+        print("     After the rebuild, OS Rise replaces Waybar, the notifications, the wallpaper program and the lock screen.")
+    print("It does not rebuild or restart anything.")
+    if dirty and not installed:
+        print("\nNote: this repo has uncommitted changes. Commit them first, or the rebuild may refuse to lock it.")
+    if a.dry_run:
+        return print("\nDry run: nothing was changed.")
+    if not agreed():
+        return print("Nothing was changed.")
+    copy_worlds(a.data)
+    if not installed:
+        ok, err = apply(a.config)
+        if not ok:
+            sys.exit(f"The worlds were copied, but the patch failed: {err}")
+    print("Done.")
+    if installed:
+        return print("The worlds are in Settings, Worlds, within a moment. No rebuild is needed.")
+    rebuild(a.config)
+
+
+main()

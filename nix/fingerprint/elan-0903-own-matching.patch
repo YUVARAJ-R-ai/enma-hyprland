@@ -1,0 +1,890 @@
+diff --git a/data/autosuspend.hwdb b/data/autosuspend.hwdb
+index 9115fb0..eb6c99b 100644
+--- a/data/autosuspend.hwdb
++++ b/data/autosuspend.hwdb
+@@ -87,7 +87,6 @@ usb:v1C7Ap05A1*
+  ID_PERSIST=0
+ 
+ # Supported by libfprint driver elan
+-usb:v04F3p0903*
+ usb:v04F3p0907*
+ usb:v04F3p0C01*
+ usb:v04F3p0C02*
+@@ -151,6 +150,11 @@ usb:v04F3p0C58*
+  ID_AUTOSUSPEND=1
+  ID_PERSIST=0
+ 
++# Supported by libfprint driver elan_touch
++usb:v04F3p0903*
++ ID_AUTOSUSPEND=1
++ ID_PERSIST=0
++
+ # Supported by libfprint driver elanmoc
+ usb:v04F3p0C7D*
+ usb:v04F3p0C7E*
+diff --git a/libfprint/drivers/elan.h b/libfprint/drivers/elan.h
+index 7d08994..9d093a9 100644
+--- a/libfprint/drivers/elan.h
++++ b/libfprint/drivers/elan.h
+@@ -160,7 +160,6 @@ static const struct elan_cmd stop_cmd = {
+ };
+ 
+ static const FpIdEntry elan_id_table[] = {
+-  {.vid = ELAN_VEND_ID,  .pid = 0x0903, .driver_data = ELAN_ALL_DEV},
+   {.vid = ELAN_VEND_ID,  .pid = 0x0907, .driver_data = ELAN_0907},
+   {.vid = ELAN_VEND_ID,  .pid = 0x0c01, .driver_data = ELAN_ALL_DEV},
+   {.vid = ELAN_VEND_ID,  .pid = 0x0c02, .driver_data = ELAN_ALL_DEV},
+diff --git a/libfprint/drivers/elan_touch/elan_touch.c b/libfprint/drivers/elan_touch/elan_touch.c
+new file mode 100644
+index 0000000..36b4e54
+--- /dev/null
++++ b/libfprint/drivers/elan_touch/elan_touch.c
+@@ -0,0 +1,527 @@
++/*
++ * ElanTech 04f3:0903 touch sensor (80x80, about 4 x 4 mm) for libfprint
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ */
++
++
++/*
++ * The usual matching of libfprint compares minutiae, and there are hardly any on 4 x 4 mm of a finger. This driver
++ * compares the ridges themselves (match.c): a finger is saved as many small touches, and a new touch must lie well on
++ * one of them.
++ */
++
++#define FP_COMPONENT "elan_touch"
++
++#include "drivers_api.h"
++#include "match.h"
++
++#define EP_CMD (1 | FPI_USB_ENDPOINT_OUT)
++#define EP_ANSWER (3 | FPI_USB_ENDPOINT_IN)
++#define EP_PICTURE (2 | FPI_USB_ENDPOINT_IN)
++#define CMD_TIMEOUT 2000
++#define LIFT_TIMEOUT 250
++#define FINGER 0x55
++
++#define STAGES 20       /* touches saved for one finger: each covers a small part of it */
++#define FRAMES 4        /* pictures of one touch; the first is of a finger still landing */
++#define LIMIT 0.66f     /* measured: the best of 180 tries with a wrong finger reached 0.59 */
++#define WEAK 200.0f     /* measured: nobody there gives less, a normal touch far more */
++#define STORED "(yaay)"
++#define SCALE 63.0f
++
++G_DECLARE_FINAL_TYPE (FpiDeviceElanTouch, fpi_device_elan_touch, FPI, DEVICE_ELAN_TOUCH, FpDevice)
++
++struct _FpiDeviceElanTouch
++{
++  FpDevice   parent;
++
++  float      *sum;               /* TOUCH_SIZE; not in here, an object may have only 64 KB */
++  int         frames;
++  gboolean    judged;           /* this touch was used; only waiting for the finger to go */
++  GError     *stopped;          /* why the sensor is being stopped early */
++
++  TouchPatch *touches;           /* STAGES: of the finger being saved */
++  int         stage;
++};
++
++G_DEFINE_TYPE (FpiDeviceElanTouch, fpi_device_elan_touch, FP_TYPE_DEVICE)
++
++static const FpIdEntry id_table[] = {
++  { .vid = 0x04f3, .pid = 0x0903 },
++  { .vid = 0, .pid = 0 },
++};
++
++enum {
++  TOUCH_LIGHT,
++  TOUCH_ASK,
++  TOUCH_WAIT,
++  TOUCH_GET,
++  TOUCH_PICTURE,
++  TOUCH_STOP,
++  TOUCH_DRAIN,
++  TOUCH_STATES,
++};
++
++/* ---- saved fingers ---- */
++
++static GVariant *
++pack_touches (const TouchPatch *touches, int n)
++{
++  GVariantBuilder all;
++
++  g_variant_builder_init (&all, G_VARIANT_TYPE ("aay"));
++  for (int i = 0; i < n; i++)
++    {
++      gint8 small[TOUCH_SIZE];
++
++      for (int k = 0; k < TOUCH_SIZE; k++)
++        small[k] = (gint8) (touches[i].ridge[k] * SCALE);
++      g_variant_builder_add_value (&all, g_variant_new_fixed_array (G_VARIANT_TYPE_BYTE, small, TOUCH_SIZE, 1));
++    }
++  return g_variant_new (STORED, 1, &all);
++}
++
++/* How well the touch lies on the best of the saved ones. */
++static float
++compare (const TouchQuery *query, FpPrint *print)
++{
++  g_autoptr(GVariant) data = NULL;
++  g_autoptr(GVariant) all = NULL;
++  float best = 0;
++  guint8 version;
++
++  g_object_get (print, "fpi-data", &data, NULL);
++  if (!data || !g_variant_check_format_string (data, STORED, FALSE))
++    return -1;
++  g_variant_get (data, "(y@aay)", &version, &all);
++  if (version != 1)
++    return -1;
++
++  /* shortcut: about 35 ms for each saved touch, on the thread of the service; move it to a worker if many fingers are saved */
++  for (gsize i = 0; i < g_variant_n_children (all) && best < LIMIT; i++)
++    {
++      g_autoptr(GVariant) one = g_variant_get_child_value (all, i);
++      g_autofree TouchPatch *saved = g_new0 (TouchPatch, 1);
++      gsize n;
++      const gint8 *small = g_variant_get_fixed_array (one, &n, 1);
++
++      if (n != TOUCH_SIZE)
++        continue;
++      for (int k = 0; k < TOUCH_SIZE; k++)
++        saved->ridge[k] = small[k] / SCALE;
++      best = MAX (best, touch_score (query, saved));
++    }
++  fp_dbg ("best agreement %.2f, needed %.2f", best, LIMIT);
++  return best;
++}
++
++/* ---- one touch ---- */
++
++/* Uses the pictures of this touch. TRUE: the finger must be lifted before anything else happens. */
++static gboolean
++judge (FpiDeviceElanTouch *self)
++{
++  FpDevice *dev = FP_DEVICE (self);
++  FpiDeviceAction action = fpi_device_get_current_action (dev);
++  g_autofree TouchPatch *patch = g_new0 (TouchPatch, 1);
++  g_autofree TouchQuery *query = NULL;
++  gboolean weak;
++
++  self->judged = TRUE;
++  touch_prepare (self->sum, patch);
++  patch->strength /= MAX (1, self->frames - 1);
++  weak = patch->strength < WEAK;
++  fp_dbg ("%d pictures, strength %.0f", self->frames, patch->strength);
++
++  if (action == FPI_DEVICE_ACTION_ENROLL)
++    {
++      if (weak)
++        {
++          fpi_device_enroll_progress (dev, self->stage, NULL, fpi_device_retry_new (FP_DEVICE_RETRY_CENTER_FINGER));
++          return TRUE;
++        }
++      self->touches[self->stage++] = *patch;
++      fpi_device_enroll_progress (dev, self->stage, NULL, NULL);
++      return self->stage < STAGES;
++    }
++
++  if (!weak)
++    {
++      query = g_new0 (TouchQuery, 1);
++      touch_query (patch, query);
++    }
++
++  if (action == FPI_DEVICE_ACTION_VERIFY)
++    {
++      FpPrint *print = NULL;
++      gboolean ok;
++
++      if (weak)
++        {
++          fpi_device_verify_report (dev, FPI_MATCH_ERROR, NULL, fpi_device_retry_new (FP_DEVICE_RETRY_CENTER_FINGER));
++          return TRUE;
++        }
++      fpi_device_get_verify_data (dev, &print);
++      ok = compare (query, print) >= LIMIT;
++      fpi_device_verify_report (dev, ok ? FPI_MATCH_SUCCESS : FPI_MATCH_FAIL, NULL, NULL);
++      return !ok;
++    }
++  else
++    {
++      GPtrArray *prints = NULL;
++      FpPrint *match = NULL;
++
++      if (weak)
++        {
++          fpi_device_identify_report (dev, NULL, NULL, fpi_device_retry_new (FP_DEVICE_RETRY_CENTER_FINGER));
++          return TRUE;
++        }
++      fpi_device_get_identify_data (dev, &prints);
++      for (guint i = 0; prints && i < prints->len && !match; i++)
++        if (compare (query, g_ptr_array_index (prints, i)) >= LIMIT)
++          match = g_ptr_array_index (prints, i);
++      fpi_device_identify_report (dev, match, NULL, NULL);
++      return match == NULL;
++    }
++}
++
++static void
++command (FpiSsm *ssm, FpDevice *dev, guint8 a, guint8 b)
++{
++  FpiUsbTransfer *transfer = fpi_usb_transfer_new (dev);
++
++  fpi_usb_transfer_fill_bulk (transfer, EP_CMD, 2);
++  transfer->buffer[0] = a;
++  transfer->buffer[1] = b;
++  transfer->ssm = ssm;
++  transfer->short_is_error = TRUE;
++  fpi_usb_transfer_submit (transfer, CMD_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
++}
++
++static void
++answer_cb (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++  FpiSsm *ssm = transfer->ssm;
++
++  if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++      self->stopped = error;
++      fpi_ssm_jump_to_state (ssm, TOUCH_STOP);
++      return;
++    }
++  if (g_error_matches (error, G_USB_DEVICE_ERROR, G_USB_DEVICE_ERROR_TIMED_OUT))
++    {
++      /* the finger is gone */
++      g_error_free (error);
++      if (!self->judged)
++        judge (self);
++      fpi_ssm_jump_to_state (ssm, TOUCH_STOP);
++      return;
++    }
++  if (error)
++    {
++      fpi_ssm_mark_failed (ssm, error);
++      return;
++    }
++  if (transfer->actual_length < 1 || transfer->buffer[0] != FINGER)
++    {
++      fpi_ssm_jump_to_state_delayed (ssm, TOUCH_LIGHT, 50);
++      return;
++    }
++  if (self->judged)
++    {
++      /* still there: ask again, a little later */
++      fpi_ssm_jump_to_state_delayed (ssm, TOUCH_LIGHT, 50);
++      return;
++    }
++  fpi_device_report_finger_status_changes (dev, FP_FINGER_STATUS_PRESENT, FP_FINGER_STATUS_NEEDED);
++  fpi_ssm_next_state (ssm);
++}
++
++static void
++picture_cb (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++
++  if (error)
++    {
++      fpi_ssm_mark_failed (transfer->ssm, error);
++      return;
++    }
++
++  /* the first picture counts only when there is no other */
++  if (self->frames <= 1)
++    memset (self->sum, 0, TOUCH_SIZE * sizeof *self->sum);
++  for (int i = 0; i < TOUCH_SIZE; i++)
++    self->sum[i] += transfer->buffer[2 * i] | transfer->buffer[2 * i + 1] << 8;
++  self->frames++;
++
++  if (self->frames == FRAMES && !judge (self))
++    fpi_ssm_jump_to_state (transfer->ssm, TOUCH_STOP);
++  else
++    fpi_ssm_jump_to_state (transfer->ssm, TOUCH_LIGHT);
++}
++
++static void
++drain_cb (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++
++  /* nothing to read is what we want */
++  g_clear_error (&error);
++  if (self->stopped)
++    fpi_ssm_mark_failed (transfer->ssm, g_steal_pointer (&self->stopped));
++  else
++    fpi_ssm_mark_completed (transfer->ssm);
++}
++
++static void
++touch_run_state (FpiSsm *ssm, FpDevice *dev)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++  FpiUsbTransfer *transfer;
++
++  switch (fpi_ssm_get_cur_state (ssm))
++    {
++    case TOUCH_LIGHT:
++      if (fpi_device_action_is_cancelled (dev))
++        {
++          self->stopped = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
++          fpi_ssm_jump_to_state (ssm, TOUCH_STOP);
++          break;
++        }
++      command (ssm, dev, 0x40, 0x31);
++      break;
++
++    case TOUCH_ASK:
++      command (ssm, dev, 0x40, 0x3f);
++      break;
++
++    case TOUCH_WAIT:
++      if (self->frames == 0)
++        fpi_device_report_finger_status_changes (dev, FP_FINGER_STATUS_NEEDED, FP_FINGER_STATUS_PRESENT);
++      transfer = fpi_usb_transfer_new (dev);
++      fpi_usb_transfer_fill_bulk (transfer, EP_ANSWER, 1);
++      transfer->ssm = ssm;
++      fpi_usb_transfer_submit (transfer, self->frames ? LIFT_TIMEOUT : 0, fpi_device_get_cancellable (dev), answer_cb, NULL);
++      break;
++
++    case TOUCH_GET:
++      command (ssm, dev, 0x00, 0x09);
++      break;
++
++    case TOUCH_PICTURE:
++      transfer = fpi_usb_transfer_new (dev);
++      fpi_usb_transfer_fill_bulk (transfer, EP_PICTURE, TOUCH_SIZE * 2);
++      transfer->ssm = ssm;
++      transfer->short_is_error = TRUE;
++      fpi_usb_transfer_submit (transfer, CMD_TIMEOUT, NULL, picture_cb, NULL);
++      break;
++
++    case TOUCH_STOP:
++      command (ssm, dev, 0x00, 0x0b);
++      break;
++
++    case TOUCH_DRAIN:
++      transfer = fpi_usb_transfer_new (dev);
++      fpi_usb_transfer_fill_bulk (transfer, EP_ANSWER, 64);
++      transfer->ssm = ssm;
++      fpi_usb_transfer_submit (transfer, 30, NULL, drain_cb, NULL);
++      break;
++    }
++}
++
++static void touch_done (FpiSsm *ssm, FpDevice *dev, GError *error);
++
++static void
++touch_start (FpDevice *dev)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++
++  self->frames = 0;
++  self->judged = FALSE;
++  fpi_ssm_start (fpi_ssm_new (dev, touch_run_state, TOUCH_STATES), touch_done);
++}
++
++static void
++touch_done (FpiSsm *ssm, FpDevice *dev, GError *error)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (dev);
++  FpiDeviceAction action = fpi_device_get_current_action (dev);
++
++  g_clear_error (&self->stopped);
++  fpi_device_report_finger_status (dev, FP_FINGER_STATUS_NONE);
++
++  if (action == FPI_DEVICE_ACTION_VERIFY)
++    {
++      fpi_device_verify_complete (dev, error);
++    }
++  else if (action == FPI_DEVICE_ACTION_IDENTIFY)
++    {
++      fpi_device_identify_complete (dev, error);
++    }
++  else if (!error && self->stage < STAGES)
++    {
++      touch_start (dev);
++      return;
++    }
++  else
++    {
++      FpPrint *print = NULL;
++
++      if (!error)
++        {
++          fpi_device_get_enroll_data (dev, &print);
++          fpi_print_set_type (print, FPI_PRINT_RAW);
++          g_object_set (print, "fpi-data", pack_touches (self->touches, STAGES), NULL);
++          g_object_ref (print);
++        }
++      memset (self->touches, 0, STAGES * sizeof *self->touches);
++      fpi_device_enroll_complete (dev, print, error);
++    }
++  memset (self->sum, 0, TOUCH_SIZE * sizeof *self->sum);
++}
++
++static void
++elan_touch_enroll (FpDevice *dev)
++{
++  FPI_DEVICE_ELAN_TOUCH (dev)->stage = 0;
++  touch_start (dev);
++}
++
++/* ---- open and close ---- */
++
++static void
++size_cb (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
++{
++  /* other laptops have other sensors under the same number */
++  if (!error && (transfer->buffer[0] != TOUCH_SIDE - 1 || transfer->buffer[2] != TOUCH_SIDE - 1))
++    error = fpi_device_error_new_msg (FP_DEVICE_ERROR_NOT_SUPPORTED, "Only the 80x80 sensor is supported, this one is %dx%d",
++                                      transfer->buffer[0] + 1, transfer->buffer[2] + 1);
++  if (error)
++    {
++      fpi_ssm_mark_failed (transfer->ssm, error);
++      return;
++    }
++  fpi_ssm_next_state (transfer->ssm);
++}
++
++static void
++leftover_cb (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
++{
++  g_clear_error (&error);
++  fpi_ssm_next_state (transfer->ssm);
++}
++
++static void
++open_run_state (FpiSsm *ssm, FpDevice *dev)
++{
++  FpiUsbTransfer *transfer;
++
++  switch (fpi_ssm_get_cur_state (ssm))
++    {
++    case 0:
++      command (ssm, dev, 0x00, 0x0b);
++      break;
++
++    case 1:     /* an answer left over from before */
++      transfer = fpi_usb_transfer_new (dev);
++      fpi_usb_transfer_fill_bulk (transfer, EP_ANSWER, 64);
++      transfer->ssm = ssm;
++      fpi_usb_transfer_submit (transfer, 30, NULL, leftover_cb, NULL);
++      break;
++
++    case 2:
++      command (ssm, dev, 0x00, 0x0c);
++      break;
++
++    case 3:
++      transfer = fpi_usb_transfer_new (dev);
++      fpi_usb_transfer_fill_bulk (transfer, EP_ANSWER, 4);
++      transfer->ssm = ssm;
++      transfer->short_is_error = TRUE;
++      fpi_usb_transfer_submit (transfer, CMD_TIMEOUT, NULL, size_cb, NULL);
++      break;
++    }
++}
++
++static void
++open_done (FpiSsm *ssm, FpDevice *dev, GError *error)
++{
++  if (error)
++    g_usb_device_release_interface (fpi_device_get_usb_device (dev), 0, 0, NULL);
++  fpi_device_open_complete (dev, error);
++}
++
++static void
++elan_touch_open (FpDevice *dev)
++{
++  GError *error = NULL;
++
++  if (!g_usb_device_claim_interface (fpi_device_get_usb_device (dev), 0, 0, &error))
++    {
++      fpi_device_open_complete (dev, error);
++      return;
++    }
++  fpi_ssm_start (fpi_ssm_new (dev, open_run_state, 4), open_done);
++}
++
++static void
++elan_touch_close (FpDevice *dev)
++{
++  GError *error = NULL;
++
++  g_usb_device_release_interface (fpi_device_get_usb_device (dev), 0, 0, &error);
++  fpi_device_close_complete (dev, error);
++}
++
++static void
++fpi_device_elan_touch_init (FpiDeviceElanTouch *self)
++{
++  self->sum = g_new0 (float, TOUCH_SIZE);
++  self->touches = g_new0 (TouchPatch, STAGES);
++}
++
++static void
++fpi_device_elan_touch_finalize (GObject *object)
++{
++  FpiDeviceElanTouch *self = FPI_DEVICE_ELAN_TOUCH (object);
++
++  g_clear_error (&self->stopped);
++  g_free (self->sum);
++  g_free (self->touches);
++  G_OBJECT_CLASS (fpi_device_elan_touch_parent_class)->finalize (object);
++}
++
++static void
++fpi_device_elan_touch_class_init (FpiDeviceElanTouchClass *klass)
++{
++  FpDeviceClass *dev_class = FP_DEVICE_CLASS (klass);
++
++  G_OBJECT_CLASS (klass)->finalize = fpi_device_elan_touch_finalize;
++
++  dev_class->id = FP_COMPONENT;
++  dev_class->full_name = "ElanTech Touch Fingerprint Sensor";
++  dev_class->type = FP_DEVICE_TYPE_USB;
++  dev_class->id_table = id_table;
++  dev_class->nr_enroll_stages = STAGES;
++  dev_class->scan_type = FP_SCAN_TYPE_PRESS;
++
++  dev_class->open = elan_touch_open;
++  dev_class->close = elan_touch_close;
++  dev_class->enroll = elan_touch_enroll;
++  dev_class->verify = touch_start;
++  dev_class->identify = touch_start;
++
++  fpi_device_class_auto_initialize_features (dev_class);
++}
+diff --git a/libfprint/drivers/elan_touch/match.c b/libfprint/drivers/elan_touch/match.c
+new file mode 100644
+index 0000000..bf4cf2d
+--- /dev/null
++++ b/libfprint/drivers/elan_touch/match.c
+@@ -0,0 +1,239 @@
++/*
++ * ElanTech 04f3:0903 touch sensor (80x80, about 4 x 4 mm) for libfprint
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ */
++
++#include "match.h"
++#include <math.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define S TOUCH_SIDE
++#define H TOUCH_HALF
++#define P_FINE 0.8f     /* thinner than a ridge: noise */
++#define P_WIDE 3.0f     /* wider than a ridge: pressure, moisture */
++#define P_WIN 6.0f
++#define P_OVER 0.25f    /* the least part two touches must share */
++
++#if defined (__x86_64__) && defined (__GLIBC__)
++#define FAST __attribute__((target_clones ("arch=x86-64-v3", "default"), optimize ("O3", "fast-math")))
++#else
++#define FAST
++#endif
++
++static int
++mirror (int i)
++{
++  if (i < 0)
++    i = -i - 1;
++  return i >= S ? 2 * S - 1 - i : i;
++}
++
++static void
++blur (const float *in, float *out, float sigma)
++{
++  float k[64], tmp[S * S], sum = 0;
++  int r = (int) (3 * sigma + 0.5f);
++
++  for (int i = -r; i <= r; i++)
++    sum += k[i + r] = expf (-i * i / (2 * sigma * sigma));
++  for (int y = 0; y < S; y++)
++    for (int x = 0; x < S; x++)
++      {
++        float a = 0;
++        for (int i = -r; i <= r; i++)
++          a += k[i + r] * in[y * S + mirror (x + i)];
++        tmp[y * S + x] = a / sum;
++      }
++  for (int y = 0; y < S; y++)
++    for (int x = 0; x < S; x++)
++      {
++        float a = 0;
++        for (int i = -r; i <= r; i++)
++          a += k[i + r] * tmp[mirror (y + i) * S + x];
++        out[y * S + x] = a / sum;
++      }
++}
++
++/* Keeps what is as wide as a ridge, and makes weak and strong places alike. */
++void
++touch_prepare (const float *raw, TouchPatch *out)
++{
++  float fine[S * S], wide[S * S], power[S * S];
++  float total = 0;
++
++  blur (raw, fine, P_FINE);
++  blur (raw, wide, P_WIDE);
++  for (int i = 0; i < S * S; i++)
++    {
++      fine[i] -= wide[i];
++      wide[i] = fine[i] * fine[i];
++    }
++  blur (wide, power, P_WIN);
++  for (int i = 0; i < S * S; i++)
++    total += power[i];
++  out->strength = sqrtf (total / (S * S));
++  for (int i = 0; i < S * S; i++)
++    {
++      float v = fine[i] / (sqrtf (power[i]) + 0.1f * out->strength + 1e-6f);
++      out->ridge[i] = v > 2 ? 2 : v < -2 ? -2 : v;
++    }
++}
++
++static void
++halve (const float *in, float *out)
++{
++  for (int y = 0; y < H; y++)
++    for (int x = 0; x < H; x++)
++      {
++        const float *p = in + 2 * y * S + 2 * x;
++        out[y * H + x] = (p[0] + p[1] + p[S] + p[S + 1]) / 4;
++      }
++}
++
++/* The picture turned around its middle. */
++static void
++turn (const float *p, float degrees, float *v, float *in)
++{
++  float a = degrees * (float) M_PI / 180, c = cosf (a), s = sinf (a), m = (S - 1) / 2.0f;
++
++  for (int y = 0; y < S; y++)
++    for (int x = 0; x < S; x++)
++      {
++        float fx = c * (x - m) - s * (y - m) + m + 1e-3f, fy = s * (x - m) + c * (y - m) + m + 1e-3f;
++        int ix = (int) fx, iy = (int) fy, at = y * S + x;
++
++        v[at] = in[at] = 0;
++        if (fx < 0 || fy < 0 || ix >= S - 1 || iy >= S - 1)
++          continue;
++        fx -= ix;
++        fy -= iy;
++        const float *o = p + iy * S + ix;
++        v[at] = (o[0] * (1 - fx) + o[1] * fx) * (1 - fy) + (o[S] * (1 - fx) + o[S + 1] * fx) * fy;
++        in[at] = 1;
++      }
++}
++
++void
++touch_query (const TouchPatch *patch, TouchQuery *out)
++{
++  out->patch = *patch;
++  for (int t = 0; t < TOUCH_TURNS; t++)
++    {
++      TouchTurned *o = &out->turn[t];
++
++      turn (patch->ridge, (t - TOUCH_TURNS / 2) * TOUCH_STEP, o->v, o->in);
++      halve (o->v, o->hv);
++      halve (o->in, o->hin);
++      for (int i = 0; i < H * H; i++)
++        o->hv[i] *= o->hin[i] = o->hin[i] == 1;
++    }
++}
++
++/* How well two pictures agree when the first is moved by dx, dy: agreement, worth more the larger the overlap. */
++FAST static float
++agree (const float *q, const float *in, const float *t, int n, int dx, int dy)
++{
++  int x0 = dx > 0 ? dx : 0, x1 = dx > 0 ? n : n + dx;
++  int y0 = dy > 0 ? dy : 0, y1 = dy > 0 ? n : n + dy;
++  if ((x1 - x0) * (y1 - y0) < P_OVER * n * n)
++    return -1;
++  float w = 0, sq = 0, st = 0, sqq = 0, stt = 0, sqt = 0;
++
++  for (int y = y0; y < y1; y++)
++    {
++      const float *a = q + (y - dy) * n - dx, *m = in + (y - dy) * n - dx, *b = t + y * n;
++      for (int x = x0; x < x1; x++)
++        {
++          float mb = m[x] * b[x];
++          w += m[x];
++          sq += a[x];
++          st += mb;
++          sqq += a[x] * a[x];
++          stt += mb * b[x];
++          sqt += a[x] * b[x];
++        }
++    }
++  float part = w / (n * n);
++  if (part < P_OVER)
++    return -1;
++  float d = (sqq - sq * sq / w) * (stt - st * st / w);
++  if (d < 1e-6f)
++    return -1;
++  float r = (sqt - sq * st / w) / sqrtf (d);
++  if (r > 0.99f)
++    r = 0.99f;
++  return r <= 0 ? 0 : 0.5f * logf ((1 + r) / (1 - r)) * sqrtf (part);
++}
++
++/* Looks everywhere at half size, then closely around the best places. */
++float
++touch_score (const TouchQuery *query, const TouchPatch *saved)
++{
++  enum { TOP = 8 };
++  struct { float s; int t, x, y; } top[TOP];
++  float half[H * H], best = 0;
++
++  for (int i = 0; i < TOP; i++)
++    top[i].s = -1;
++  halve (saved->ridge, half);
++  for (int t = 0; t < TOUCH_TURNS; t++)
++    for (int dy = -H * 3 / 4; dy <= H * 3 / 4; dy++)
++      for (int dx = -H * 3 / 4; dx <= H * 3 / 4; dx++)
++        {
++          float s = agree (query->turn[t].hv, query->turn[t].hin, half, H, dx, dy);
++          int at = 0;
++
++          if (s <= top[TOP - 1].s)
++            continue;
++          /* one entry for each place, not eight for the best one */
++          while (at < TOP - 1 && !(top[at].s >= 0 && top[at].t == t && abs (top[at].x - dx) < 3 && abs (top[at].y - dy) < 3))
++            at++;
++          if (top[at].s >= s)
++            continue;
++          for (; at > 0 && top[at - 1].s < s; at--)
++            top[at] = top[at - 1];
++          top[at].s = s, top[at].t = t, top[at].x = dx, top[at].y = dy;
++        }
++  for (int i = 0; i < TOP && top[i].s >= 0; i++)
++    {
++      float v[S * S], in[S * S], here = -1, angle = (top[i].t - TOUCH_TURNS / 2) * TOUCH_STEP;
++      int x = 2 * top[i].x, y = 2 * top[i].y;
++
++      for (int dy = -2; dy <= 2; dy++)
++        for (int dx = -2; dx <= 2; dx++)
++          {
++            float s = agree (query->turn[top[i].t].v, query->turn[top[i].t].in, saved->ridge, S, 2 * top[i].x + dx, 2 * top[i].y + dy);
++            if (s > here)
++              here = s, x = 2 * top[i].x + dx, y = 2 * top[i].y + dy;
++          }
++      for (float step = 2; step >= 1; step /= 2)
++        {
++          float a0 = angle;
++          int x0 = x, y0 = y;
++          for (int side = -1; side <= 1; side += 2)
++            {
++              turn (query->patch.ridge, a0 + side * step, v, in);
++              for (int dy = -1; dy <= 1; dy++)
++                for (int dx = -1; dx <= 1; dx++)
++                  {
++                    float s = agree (v, in, saved->ridge, S, x0 + dx, y0 + dy);
++                    if (s > here)
++                      here = s, x = x0 + dx, y = y0 + dy, angle = a0 + side * step;
++                  }
++            }
++        }
++      if (here > best)
++        best = here;
++    }
++  return best;
++}
+diff --git a/libfprint/drivers/elan_touch/match.h b/libfprint/drivers/elan_touch/match.h
+new file mode 100644
+index 0000000..cbf898a
+--- /dev/null
++++ b/libfprint/drivers/elan_touch/match.h
+@@ -0,0 +1,45 @@
++/*
++ * ElanTech 04f3:0903 touch sensor (80x80, about 4 x 4 mm) for libfprint
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ */
++
++/* Matching for small touch sensors: lays one ridge pattern over another. Plain C, no libraries but libm. */
++#pragma once
++#include <stdint.h>
++
++#define TOUCH_SIDE 80                       /* 500 dpi, about 4 x 4 mm */
++#define TOUCH_SIZE (TOUCH_SIDE * TOUCH_SIDE)
++#define TOUCH_HALF (TOUCH_SIDE / 2)
++#define TOUCH_TURNS 17                      /* -32 to 32 degrees */
++#define TOUCH_STEP 4
++
++typedef struct
++{
++  float ridge[TOUCH_SIZE];                  /* evened out: about -2 to 2 */
++  float strength;                           /* how clear the ridges are in the raw picture */
++} TouchPatch;
++
++typedef struct
++{
++  float v[TOUCH_SIZE], in[TOUCH_SIZE];            /* turned, and which spots are still inside */
++  float hv[TOUCH_HALF * TOUCH_HALF], hin[TOUCH_HALF * TOUCH_HALF];
++} TouchTurned;
++
++typedef struct
++{
++  TouchPatch  patch;
++  TouchTurned turn[TOUCH_TURNS];
++} TouchQuery;
++
++void  touch_prepare (const float *raw, TouchPatch *out);
++void  touch_query (const TouchPatch *patch, TouchQuery *out);
++float touch_score (const TouchQuery *query, const TouchPatch *saved);
+diff --git a/libfprint/meson.build b/libfprint/meson.build
+index 0ca1767..8f5f31c 100644
+--- a/libfprint/meson.build
++++ b/libfprint/meson.build
+@@ -131,6 +131,8 @@ driver_sources = {
+         [ 'drivers/vfs0050.c' ],
+     'elan' :
+         [ 'drivers/elan.c' ],
++    'elan_touch' :
++        [ 'drivers/elan_touch/elan_touch.c', 'drivers/elan_touch/match.c' ],
+     'elanmoc' :
+         [ 'drivers/elanmoc/elanmoc.c' ],
+     'elanspi' :
+diff --git a/meson.build b/meson.build
+index baafa19..b169d81 100644
+--- a/meson.build
++++ b/meson.build
+@@ -134,6 +134,7 @@ default_drivers = [
+     'vcom5s',
+     'synaptics',
+     'elan',
++    'elan_touch',
+     'elanmoc',
+     'uru4000',
+     'upektc',

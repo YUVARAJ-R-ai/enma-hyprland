@@ -1,0 +1,14 @@
+{
+  "id": "cmdline",
+  "kind": "surface",
+  "label": "Apps and search",
+  "variants": {"drawer": "Drawer.qml", "prompt": "Cmdline.qml"},
+  "default": "drawer",
+  "preload": true,
+  "options": {
+    "tintIcons": {"type": "bool", "default": true, "label": "App icons in the world's colours"},
+    "agent": {"type": "enum", "default": "claude", "choices": ["claude", "codex", "opencode", "gemini"], "label": "Agent for 'ask'"},
+    "maxResults": {"type": "int", "default": 8, "label": "Results shown", "min": 3, "max": 12, "step": 1, "unit": ""},
+    "fileRoot": {"type": "string", "default": "", "label": "File search root (empty = home)"}
+  }
+}

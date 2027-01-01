@@ -1,0 +1,16 @@
+{
+  "id": "notify",
+  "kind": "surface",
+  "label": "Notifications",
+  "variants": {"main": "Notify.qml"},
+  "default": "main",
+  "preload": true,
+  "options": {
+    "appStyle": {"type": "enum", "default": "raven", "choices": ["raven", "whisper", "system"], "label": "Apps arrive as"},
+    "personStyle": {"type": "enum", "default": "raven", "choices": ["raven", "whisper", "system"], "label": "People arrive as"},
+    "agentStyle": {"type": "enum", "default": "raven", "choices": ["raven", "whisper", "system"], "label": "Agents and quests arrive as"},
+    "urgentPeople": {"type": "list", "default": [], "label": "Urgent people (always get through)"},
+    "peopleApps": {"type": "list", "default": ["kde connect", "kdeconnect", "telegram", "whatsapp", "signal", "discord", "element", "thunderbird", "evolution", "messages"], "label": "Apps that are people"},
+    "timeout": {"type": "int", "default": 6, "label": "Seconds a popup stays", "min": 2, "max": 30, "step": 1, "unit": " s"}
+  }
+}

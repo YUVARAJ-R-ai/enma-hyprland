@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# OWNER-RUN. Runs the cockpit from this repo in its own Hyprland: full screen from a text console
+# (Ctrl+Alt+F3, real speed), or as a window (Hyprland in Hyprland barely redraws: looks frozen).
+# Your real session, ~/.config/os-rise and settings are untouched: it uses a temp copy of shell/,
+# temp settings, and its own Hyprland instance (motion curves apply only inside the window).
+#   tools/os-rise-nested [--only <module>] [--safe] [--offscreen] [--dry-run]
+# --offscreen: no window on your desktop; the copy draws to a virtual 1920x1200 monitor (OSRISE)
+# that an agent can drive with hyprctl/wlrctl and capture with `grim -o OSRISE`.
+# Inside, keys use Alt (your session owns Super): Alt+Shift+M menu, Alt+1..6, Alt+Return kitty, Alt+Shift+E quits.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+only="" safe=false dry=false offscreen=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only) only="${2:?--only needs a module id}"; shift 2 ;;
+    --safe) safe=true; shift ;;
+    --offscreen) offscreen=true; shift ;;
+    --dry-run) dry=true; shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+ids=$(python3 -c 'import json; print(" ".join(json.load(open("shell/modules.json"))))')
+if [ -n "$only" ] && ! grep -qw -- "$only" <<<"$ids"; then
+  echo "unknown module: $only (known: $ids)" >&2; exit 2
+fi
+
+tmp=$(mktemp -d)
+cfg="$tmp/os-rise"
+settings="$tmp/settings.json"
+settings_json=$(ONLY="$only" SAFE="$safe" IDS="$ids" python3 -c '
+import json, os
+only, ids = os.environ["ONLY"], os.environ["IDS"].split()
+s = {"version": 1, "safeMode": os.environ["SAFE"] == "true", "modules": {}}
+if only:
+    s["modules"] = {i: {"enabled": i == only} for i in ids}
+print(json.dumps(s))')
+
+if $dry; then
+  echo "would copy shell/ (without tests) to $cfg"
+  echo "would write settings to $settings"
+  echo "SETTINGS-JSON: $settings_json"
+  echo "would run: OS_RISE_SETTINGS=$settings Hyprland -c $tmp/hyprland.conf  (exec-once: <pinned qs> with QML_IMPORT_PATH=<qtquick3d>; qs -p $cfg)"
+  rm -rf "$tmp"
+  exit 0
+fi
+
+cp -r shell "$cfg"; rm -rf "$cfg/tests"
+echo '{}' >"$cfg/defaults.json"
+echo "$settings_json" >"$settings"
+# The same qs + Quick3D the module ships (one Qt build); builds nothing new if already on disk.
+qs_bin="$(nix build --no-link --print-out-paths .#quickshell)/bin/qs"
+q3d="$(nix build --no-link --print-out-paths .#qtquick3d)/lib/qt-6/qml"
+# The module installs Cinzel; give the preview the same font, or titles fall back to a plain sans.
+cinzel="$(nix build --no-link --print-out-paths .#cinzel)/share/fonts"
+printf '%s\n' '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">' \
+  "<fontconfig><include>/etc/fonts/fonts.conf</include><dir>$cinzel</dir></fontconfig>" >"$tmp/fonts.conf"
+sed "s#@CFG@#$cfg#g; s#@QS@#$qs_bin#g; s#@Q3D@#$q3d#g; s#@FONTS@#$tmp/fonts.conf#g" tools/nested/hyprland.conf.in >"$tmp/hyprland.conf"
+if $offscreen; then
+  # Add a headless monitor, then drop the window monitor: the window leaves the real desktop.
+  printf '%s\n' 'monitor = OSRISE, 1920x1200@60, 0x0, 1' \
+    'exec-once = hyprctl output create headless OSRISE && sleep 1 && hyprctl output remove WAYLAND-1' >>"$tmp/hyprland.conf"
+fi
+echo "nested cockpit: $cfg"
+echo "settings:       $settings   (edit it to test live reload)"
+echo "debug:          $qs_bin -p $cfg ipc call core modules"
+trap 'rm -rf "$tmp"' EXIT
+if [ -n "${WAYLAND_DISPLAY:-}" ] && ! $offscreen; then
+  echo "WARNING: a Hyprland window inside Hyprland barely redraws, so everything will look frozen." >&2
+  echo "         For real speed, run this from a text console: Ctrl+Alt+F3 (see docs/testing.md)." >&2
+fi
+# On a console Hyprland would point the user's shared systemd/D-Bus environment at this copy; keep it out.
+HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 OS_RISE_SETTINGS="$settings" Hyprland -c "$tmp/hyprland.conf"

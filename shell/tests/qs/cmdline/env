@@ -1,0 +1,2 @@
+OS_RISE_CLIPHIST=@CFG@/fake-cliphist
+OS_RISE_FD=@CFG@/fake-fd

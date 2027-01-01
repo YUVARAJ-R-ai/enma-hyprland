@@ -1,0 +1,12 @@
+{
+  "id": "wartable",
+  "kind": "surface",
+  "label": "Overview (Super+Tab)",
+  "variants": {"dock": "InDock.qml", "table": "WarTable.qml", "flat": "WarFlat.qml"},
+  "default": "dock",
+  "preload": true,
+  "options": {
+    "thumbnails": {"type": "bool", "default": true, "label": "Live window thumbnails while open"},
+    "tilt": {"type": "int", "default": 38, "label": "Table tilt (degrees, table variant)", "min": 0, "max": 60, "step": 2, "unit": "°"}
+  }
+}

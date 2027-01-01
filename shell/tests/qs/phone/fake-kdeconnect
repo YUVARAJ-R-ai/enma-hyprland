@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "$@" >> "$OS_RISE_TMP/kdc.log"
+case "$*" in *"--id-name-only"*) echo "abc123 Pixel 7";; esac

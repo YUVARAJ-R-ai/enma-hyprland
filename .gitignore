@@ -1,0 +1,19 @@
+result
+result-*
+__pycache__/
+.zepher/local/
+.zepher/sessions/
+.superpowers/
+dist/
+image/
+.zepher/
+# The owner's own notes, patches and agent instructions: never public
+.claude.json
+AGENTS.md
+CLAUDE.md
+docs/2026-*.md
+docs/foundation-findings.md
+docs/mockups/
+docs/superpowers/
+nix/diffs/*
+!nix/diffs/12-worlds-install.patch

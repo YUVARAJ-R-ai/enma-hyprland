@@ -1,0 +1,13 @@
+{
+  "id": "hunter",
+  "kind": "surface",
+  "label": "Hunter System",
+  "variants": {"panel": "HunterPanel.qml"},
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "money": {"type": "bool", "default": false, "label": "Show money and add expenses"},
+    "workouts": {"type": "bool", "default": true, "label": "Show workouts"},
+    "monthStart": {"type": "int", "default": 1, "label": "Money month starts on day (1-28)", "min": 1, "max": 28, "step": 1, "unit": ""}
+  }
+}

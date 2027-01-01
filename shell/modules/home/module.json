@@ -1,0 +1,11 @@
+{
+  "id": "home",
+  "kind": "service",
+  "label": "Agents' windows",
+  "variants": { "main": "Main.qml" },
+  "default": "main",
+  "preload": true,
+  "options": {
+    "bring": { "type": "bool", "default": true, "label": "Windows opened by agents go to the desktop Orca is on" }
+  }
+}

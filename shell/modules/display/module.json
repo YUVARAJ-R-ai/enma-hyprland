@@ -1,0 +1,11 @@
+{
+  "id": "display",
+  "kind": "surface",
+  "label": "When a projector is connected",
+  "variants": {"panel": "Display.qml"},
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "ask": {"type": "bool", "default": true, "label": "Ask what to do (off: do what I chose last time on that screen)"}
+  }
+}

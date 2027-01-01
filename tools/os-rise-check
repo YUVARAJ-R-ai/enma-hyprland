@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Check the OS Rise design rules R1-R8. Exit 1 on any violation."""
+import argparse
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from os_rise_check import parts, rules  # noqa: E402
+
+ap = argparse.ArgumentParser(description=__doc__)
+ap.add_argument("--root", default=str(pathlib.Path(__file__).resolve().parents[1]), help="repo root")
+args = ap.parse_args()
+found = rules.check(args.root)
+for v in found:
+    print(f"{v.rule} {v.path}:{v.line} {v.message}")
+edited = parts.edited(pathlib.Path(args.root))
+for line in edited:
+    print(line)
+if found or edited:
+    sys.exit(1)
+print("ok")

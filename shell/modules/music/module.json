@@ -1,0 +1,12 @@
+{
+  "id": "music",
+  "kind": "surface",
+  "label": "Music and video",
+  "variants": {"session": "Music.qml"},
+  "default": "session",
+  "preload": true,
+  "options": {
+    "folders": {"type": "list", "default": ["~/Videos", "/mnt/drive2/movies", "/mnt/drive2/Anime"], "label": "Your video folders"},
+    "history": {"type": "bool", "default": true, "label": "Remember what you played"}
+  }
+}

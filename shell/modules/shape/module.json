@@ -1,0 +1,25 @@
+{
+  "id": "shape",
+  "kind": "surface",
+  "label": "Dock",
+  "variants": {"shape": "Shape.qml"},
+  "default": "shape",
+  "preload": true,
+  "options": {
+    "hide": {"type": "enum", "default": "auto", "choices": ["auto", "never"], "label": "Sink to a thin line when a window is in its place"},
+    "reserve": {"type": "bool", "default": false, "label": "Keep windows above it (reserves a strip at the bottom)"},
+    "quest": {"type": "bool", "default": true, "label": "Open on today's quest at the start of the day"},
+    "start": {"type": "enum", "default": "home", "choices": ["home", "media", "desktops", "computer", "helper", "last"], "label": "Opens on"},
+    "media": {"type": "bool", "default": true, "label": "Page: music and video"},
+    "desktops": {"type": "bool", "default": true, "label": "Page: desktops"},
+    "computer": {"type": "bool", "default": true, "label": "Page: computer"},
+    "helper": {"type": "bool", "default": true, "label": "Page: helper (a small AI on this computer)"},
+    "helperRest": {"type": "int", "default": 5, "min": 1, "max": 60, "step": 1, "unit": " min", "label": "The helper frees its memory after"},
+    "clock": {"type": "enum", "default": "dial", "choices": ["dial", "digits"], "label": "Clock on the home page"},
+    "week": {"type": "enum", "default": "monday", "choices": ["monday", "sunday"], "label": "The week starts on"},
+    "desks": {"type": "int", "default": 10, "min": 5, "max": 10, "step": 1, "unit": "", "label": "Desktops shown"},
+    "previews": {"type": "bool", "default": true, "label": "Pictures of the windows on the desktops page"},
+    "says": {"type": "enum", "default": "news", "choices": ["news", "date", "nothing"], "label": "At rest it says"},
+    "pins": {"type": "list", "default": ["orca", "google-chrome", "kitty", "dev.noctalia.luciole", "spotify", "obsidian", "code"], "label": "Your row of apps (easier: + on the desktops page)"}
+  }
+}

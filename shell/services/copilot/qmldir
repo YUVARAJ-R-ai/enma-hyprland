@@ -1,0 +1,2 @@
+module copilot
+singleton Copilot 1.0 Copilot.qml

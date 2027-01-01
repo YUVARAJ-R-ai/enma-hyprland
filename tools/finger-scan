@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""finger-scan: takes test scans from the ELAN 04f3:0903 sensor, to build and judge its driver.
+
+  sudo python3 tools/finger-scan
+
+About three minutes: it says which finger, and when to touch and lift. The scans stay on this computer, in a folder only
+you can open (~/.local/state/os-rise/finger-scans). It changes nothing in the system and saves no finger for signing in.
+"""
+import ctypes
+import fcntl
+import glob
+import os
+import pwd
+import struct
+import sys
+import time
+
+SIDE = 80
+FRAME = SIDE * SIDE * 2
+OUT, IN, PICTURE = 0x01, 0x83, 0x82
+FINGERS = [("right-index", "RIGHT INDEX finger", 16), ("right-middle", "RIGHT MIDDLE finger", 12), ("left-index", "LEFT INDEX finger", 8)]
+
+
+class Bulk(ctypes.Structure):
+    _fields_ = [("ep", ctypes.c_uint), ("len", ctypes.c_uint), ("timeout", ctypes.c_uint), ("data", ctypes.c_void_p)]
+
+
+class Usb:
+    """The kernel's own USB file, so nothing has to be installed."""
+    BULK, CLAIM, RELEASE = 0xC0185502, 0x8004550F, 0x80045510
+
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDWR)
+        fcntl.ioctl(self.fd, self.CLAIM, struct.pack("I", 0))   # fails while the fingerprint service is using the sensor
+
+    def _bulk(self, ep, buf, ms):
+        return fcntl.ioctl(self.fd, self.BULK, Bulk(ep, len(buf), ms, ctypes.addressof(buf)))
+
+    def send(self, a, b):
+        self._bulk(OUT, (ctypes.c_ubyte * 2)(a, b), 1000)
+
+    def get(self, ep, n, ms):
+        """The answer, or None when there was none in time."""
+        buf = (ctypes.c_ubyte * n)()
+        try:
+            return bytes(buf[:self._bulk(ep, buf, ms)])
+        except TimeoutError:
+            return None
+
+    def close(self):
+        fcntl.ioctl(self.fd, self.RELEASE, struct.pack("I", 0))
+        os.close(self.fd)
+
+
+class Sensor:
+    def __init__(self, usb):
+        self.usb = usb
+        self.stop()
+
+    def stop(self):
+        self.usb.send(0x00, 0x0B)
+        time.sleep(0.05)
+        while self.usb.get(IN, 64, 30):   # an answer that came too late
+            pass
+
+    def ask(self, a, b, n):
+        self.usb.send(a, b)
+        return self.usb.get(IN, n, 1000)
+
+    def picture(self):
+        self.usb.send(0x00, 0x09)
+        data = b""
+        while len(data) < FRAME:
+            more = self.usb.get(PICTURE, FRAME - len(data), 1000)
+            if not more:
+                return None
+            data += more
+        return data
+
+    def touched(self, ms):
+        """Waits for a finger. No answer in time: nobody is touching."""
+        self.usb.send(0x40, 0x31)
+        self.usb.send(0x40, 0x3F)
+        if self.usb.get(IN, 1, ms) == b"\x55":
+            return True
+        self.stop()
+        return False
+
+    def touch(self, seconds, most=5):
+        """The pictures of one touch, until the finger is lifted."""
+        if not self.touched(int(seconds * 1000)):
+            return []
+        got = []
+        while True:
+            p = self.picture()
+            if p and len(got) < most:
+                got.append(p)
+                if len(got) == most:
+                    print("lift ", end="", flush=True)
+            if not self.touched(250):
+                return got
+
+
+def contrast(p):
+    """How much the picture varies from spot to spot; an empty sensor is nearly even."""
+    v = struct.unpack(f"<{SIDE * SIDE}H", p)
+    return sum(abs(a - b) for a, b in zip(v, v[3:])) / len(v)
+
+
+def find():
+    for d in glob.glob("/sys/bus/usb/devices/*/idProduct"):
+        d = os.path.dirname(d)
+        def at(n): return open(f"{d}/{n}").read().strip()
+        if (at("idVendor"), at("idProduct")) == ("04f3", "0903"):
+            return f"/dev/bus/usb/{int(at('busnum')):03d}/{int(at('devnum')):03d}"
+    sys.exit("The sensor is not there. Restart the laptop and try again.")
+
+
+def session(sensor, save, fingers=FINGERS, wait=20):
+    size = sensor.ask(0x00, 0x0C, 4)
+    print("sensor:", "size", size and size.hex(), "firmware", (sensor.ask(0x40, 0x19, 2) or b"").hex(), "state", (sensor.ask(0x40, 0x13, 1) or b"").hex())
+    if not size:
+        raise OSError("no answer")
+    save("info.txt", size)
+    empty = [sensor.picture() for _ in range(5)]
+    for i, p in enumerate(empty):
+        if p:
+            save(f"empty-{i}.raw", p)
+    quiet = max([contrast(p) for p in empty if p] or [0])
+    for name, words, times in fingers:
+        print(f"\n== {words}, {times} touches ==\nRest it normally, as if you were unlocking. Shift or turn it a little each time.")
+        done = misses = 0
+        while done < times:
+            print(f"  {done + 1}/{times}  touch ", end="", flush=True)
+            got = sensor.touch(wait)
+            if not got:
+                misses += 1
+                print("- nothing came")
+                if misses == 3:
+                    return False
+                continue
+            best = max(map(contrast, got))
+            print(f"- ok ({len(got)} pictures, strength {best / quiet if quiet else best:.1f})")
+            for i, p in enumerate(got):
+                save(f"{name}-{done:02d}-{i}.raw", p)
+            done += 1
+            misses = 0
+    return True
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("Start it with sudo: only the system may talk to the sensor directly.\n  sudo python3 " + sys.argv[0])
+    me = pwd.getpwnam(os.environ.get("SUDO_USER", "root"))
+    path = find()
+    os.setegid(me.pw_gid)   # the files are yours, not root's; only the sensor itself is opened as root
+    os.seteuid(me.pw_uid)
+    folder = f"{me.pw_dir}/.local/state/os-rise/finger-scans/{time.strftime('%Y%m%d-%H%M%S')}"
+    os.makedirs(folder, mode=0o700)
+    os.chmod(os.path.dirname(folder), 0o700)
+
+    def save(name, data):
+        with open(f"{folder}/{name}", "wb", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+            f.write(data)
+    os.seteuid(0)
+    try:
+        usb = Usb(path)
+    except OSError as e:
+        sys.exit(f"The sensor is busy ({e.strerror}). Wait half a minute without unlocking or using sudo, then try again.")
+    os.seteuid(me.pw_uid)
+    sensor = None
+    try:
+        print("Keep your finger OFF the sensor for a moment.")
+        time.sleep(1.5)
+        sensor = Sensor(usb)
+        ok = session(sensor, save)
+        print("\nDone, thank you." if ok else "\nStopped: the sensor saw no finger three times.", "The scans are in", folder)
+    except OSError as e:
+        print(f"\nThe sensor stopped answering ({e}). Shut the laptop down completely, start it and try again.")
+    except KeyboardInterrupt:
+        print("\nStopped. What was taken is in", folder)
+    finally:
+        try:
+            if sensor:
+                sensor.stop()
+            usb.close()
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

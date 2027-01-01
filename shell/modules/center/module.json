@@ -1,0 +1,13 @@
+{
+  "id": "center",
+  "kind": "surface",
+  "label": "Notification centre",
+  "variants": { "tabs": "Center.qml" },
+  "default": "tabs",
+  "preload": true,
+  "options": {
+    "tabs": { "type": "enum", "default": "both", "choices": ["both", "ledger", "flightlog"], "label": "Tabs" },
+    "summaryCommand": { "type": "string", "default": "", "label": "Summary model command (stdin: the ledger; empty = plain summary)" },
+    "journalPrompt": { "type": "bool", "default": true, "label": "Ask for one line tonight in the Flight Log" }
+  }
+}

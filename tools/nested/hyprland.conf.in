@@ -1,0 +1,77 @@
+# Nested test instance for OS Rise (tools/os-rise-nested). Not your real config.
+# Keys use ALT: your real session owns SUPER, so SUPER combos never reach this window.
+monitor = , preferred, auto, 1   # follow the nested window's own size
+exec-once = env FONTCONFIG_FILE=@FONTS@ QML_IMPORT_PATH=@Q3D@ OS_RISE_QS=@QS@ @QS@ -p @CFG@
+general {
+    gaps_in = 5
+    gaps_out = 10
+    border_size = 2
+    resize_on_border = true
+}
+misc {
+    disable_hyprland_logo = true
+    disable_splash_rendering = true
+    allow_session_lock_restore = true
+}
+ecosystem {
+    no_donation_nag = true
+    no_update_news = true
+}
+xwayland {
+    enabled = false   # nothing here needs X11; it only spammed xkbcomp warnings
+}
+dwindle {   # as in the owner's config
+    pseudotile = true
+    preserve_split = true
+    force_split = 2
+}
+layerrule = noanim, ^os-rise.*
+input {
+    kb_layout = us
+}
+$mod = ALT
+bind = $mod, Return, exec, kitty
+bind = $mod, Q, killactive
+bind = $mod SHIFT, E, exit
+bind = $mod, F, fullscreen
+bind = $mod SHIFT, F, togglefloating
+bindm = $mod, mouse:272, movewindow
+bindm = $mod, mouse:273, resizewindow
+bindn = $mod, mouse:272, global, os-rise:drag
+bindn = $mod, mouse:272, global, os-rise:super-mouse
+bindn = $mod, mouse:273, global, os-rise:super-mouse
+bind = $mod, 1, workspace, 1
+bind = $mod, 2, workspace, 2
+bind = $mod, 3, workspace, 3
+bind = $mod, 4, workspace, 4
+bind = $mod, 5, workspace, 5
+bind = $mod, 6, workspace, 6
+# The cockpit's keys, as in the real session but on ALT.
+bind = $mod SHIFT, M, global, os-rise:menu
+bind = $mod, D, global, os-rise:cmdline
+bind = $mod, A, global, os-rise:quick
+bind = $mod, N, global, os-rise:center
+bind = $mod, C, global, os-rise:crew
+bind = $mod, U, global, os-rise:hunter
+bind = $mod, B, global, os-rise:storehouse
+bind = $mod, R, global, os-rise:telemetry
+bind = $mod, comma, global, os-rise:phone
+bind = $mod, W, global, os-rise:overview   # Alt+Tab belongs to the real session
+bind = $mod, Escape, global, os-rise:abort
+bind = $mod SHIFT, L, global, os-rise:lock
+bind = $mod, grave, global, os-rise:approve
+bind = $mod SHIFT, grave, global, os-rise:deny
+bind = $mod SHIFT, W, global, os-rise:world
+bind = $mod CTRL, W, global, os-rise:picture
+bind = $mod, I, global, os-rise:shape
+bind = $mod CTRL, D, global, os-rise:mode
+bind = $mod, M, global, os-rise:music
+bind = $mod SHIFT, left, global, os-rise:roll-l
+bind = $mod SHIFT, right, global, os-rise:roll-r
+bind = $mod SHIFT, up, global, os-rise:roll-u
+bind = $mod SHIFT, down, global, os-rise:roll-d
+bindo = , ALT_L, global, os-rise:summon   # no modifier yet when the key goes down
+bindri = , ALT_L, event, os-rise-tap
+bindri = , ALT_L, global, os-rise:summon-hide
+bindel = , XF86MonBrightnessUp, global, os-rise:brightness-up
+bindel = , XF86MonBrightnessDown, global, os-rise:brightness-down

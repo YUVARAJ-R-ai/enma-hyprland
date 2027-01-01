@@ -1,0 +1,2 @@
+OS_RISE_ORCA=@CFG@/fake-orca
+OS_RISE_ORCA_STATUS=@CFG@/status.json

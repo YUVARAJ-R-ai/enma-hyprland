@@ -1,0 +1,9 @@
+{
+  "id": "crew",
+  "kind": "surface",
+  "label": "Crew (Orca agents)",
+  "variants": { "panel": "Crew.qml" },
+  "default": "panel",
+  "preload": true,
+  "options": {}
+}

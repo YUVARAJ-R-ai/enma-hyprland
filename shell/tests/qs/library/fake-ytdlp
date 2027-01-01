@@ -1,0 +1,5 @@
+#!/bin/sh
+# "slow" gives one answer and hangs, "none" fails, anything else answers.
+for w in "$@"; do :; done
+one() { echo "{\"id\":\"abcdefghijk\",\"title\":\"$1\",\"duration\":60}"; }
+case "$w" in *slow) one Slow; exec sleep 5;; *none) exit 1;; *) one Rain;; esac

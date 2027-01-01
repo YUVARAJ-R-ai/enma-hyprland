@@ -1,0 +1,28 @@
+{
+  "id": "bar",
+  "kind": "surface",
+  "label": "Clock and desktop signs",
+  "variants": {
+    "none": "None.qml"
+  },
+  "default": "none",
+  "preload": true,
+  "options": {
+    "clock24h": {
+      "type": "bool",
+      "default": false,
+      "label": "24-hour clock"
+    },
+    "kanji": {
+      "type": "list",
+      "default": [
+        "学",
+        "作",
+        "話",
+        "遊",
+        "鍛"
+      ],
+      "label": "Workspace kanji (1, 2, 3...)"
+    }
+  }
+}

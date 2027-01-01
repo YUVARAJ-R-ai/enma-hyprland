@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Read-only battery draw sampler (spec 7.1): run on battery, before and after each Phase 0 patch.
+   tools/measure-battery [--seconds 300] [--interval 1]"""
+import argparse
+import pathlib
+import statistics
+import sys
+import time
+
+ap = argparse.ArgumentParser(description=__doc__)
+ap.add_argument("--seconds", type=float, default=300)
+ap.add_argument("--interval", type=float, default=1.0)
+ap.add_argument("--sysfs", default="/sys", help=argparse.SUPPRESS)  # tests point this at a fake tree
+a = ap.parse_args()
+
+sysfs = pathlib.Path(a.sysfs)
+bats = sorted((sysfs / "class/power_supply").glob("BAT*"))
+if not bats:
+    sys.exit("no battery found under " + str(sysfs / "class/power_supply"))
+bat = bats[0]
+
+
+def read(p):
+    try:
+        return (bat / p).read_text().strip()
+    except OSError:
+        return None
+
+
+def watts():
+    p = read("power_now")
+    if p is not None:
+        return int(p) / 1e6
+    c, v = read("current_now"), read("voltage_now")
+    if c is not None and v is not None:
+        return int(c) * int(v) / 1e12
+    return None
+
+
+samples = []
+end = time.monotonic() + a.seconds
+while time.monotonic() < end:
+    w = watts()
+    if w is not None:
+        samples.append(w)
+    time.sleep(a.interval)
+if not samples:
+    sys.exit("battery exposes neither power_now nor current_now/voltage_now")
+
+profile = sysfs / "firmware/acpi/platform_profile"
+print(f"{bat.name}: {len(samples)} samples over {a.seconds:g}s")
+print(f"mean {statistics.mean(samples):.2f} W  min {min(samples):.2f} W  max {max(samples):.2f} W")
+print(f"status: {read('status') or 'unknown'}")
+print(f"platform_profile: {profile.read_text().strip() if profile.exists() else 'n/a'}")

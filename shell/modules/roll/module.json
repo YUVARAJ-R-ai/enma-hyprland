@@ -1,0 +1,11 @@
+{
+  "id": "roll",
+  "kind": "surface",
+  "label": "3D roll on window move",
+  "variants": { "snapshot": "Roll.qml" },
+  "default": "snapshot",
+  "preload": true,
+  "options": {
+    "style": { "type": "enum", "default": "swing", "choices": ["swing", "cardflip", "tumble", "barrel", "off"], "label": "Roll style" }
+  }
+}

@@ -1,0 +1,186 @@
+OS Rise: everything needed to switch it on, in one patch (it replaces 05 and 07; don't apply those too).
+Use tools/install-worlds, or by hand: cd ~/nixos-config && git apply <this file>, then rebuild.
+
+To go back: set programs.osRise.enable = false; in hosts/nixos-y/default.nix, rebuild, log out and in. Your binds,
+startup programs and lock screen are then exactly as before. To remove every trace: tools/install-worlds --undo, rebuild.
+If the new desktop does not start: Ctrl+Alt+F3, log in, do the same there; or pick the previous entry in the boot menu.
+
+diff --git a/flake.nix b/flake.nix
+index 758527f..0b2f4b1 100644
+--- a/flake.nix
++++ b/flake.nix
+@@ -40,6 +40,12 @@
+       inputs.nixpkgs.follows = "nixpkgs";
+     };
+ 
++    os-rise = {
++      url = "git+file:///home/yuvaraj/Drive1/projects/My_os_rise";
++      inputs.nixpkgs.follows = "nixpkgs";
++      inputs.home-manager.follows = "home-manager";
++    };
++
+     alejandra = {
+       url = "github:kamadorueda/alejandra";
+       inputs.nixpkgs.follows = "nixpkgs";
+diff --git a/hosts/nixos-y/default.nix b/hosts/nixos-y/default.nix
+index ee555ed..6712dc6 100755
+--- a/hosts/nixos-y/default.nix
++++ b/hosts/nixos-y/default.nix
+@@ -252,6 +252,12 @@
+   # --- Fingerprint Authentication (Elan 04f3:0903) ---
+   services.fprintd.enable = true;
+   security.pam.services = {
++    # OS Rise lock screen: one service for the password (it doesn't wait for a finger first), one for the finger.
++    os-rise-gate = lib.mkIf config.home-manager.users.${username}.programs.osRise.enable {fprintAuth = false;};
++    os-rise-fp = lib.mkIf config.home-manager.users.${username}.programs.osRise.enable {
++      fprintAuth = true;
++      unixAuth = false;
++    };
+     login.fprintAuth = true;
+     sudo.fprintAuth = true;
+     polkit-1.fprintAuth = true;
+@@ -401,7 +407,21 @@
+ 
+   # --- HOME MANAGER (USER) SETTINGS ---
+   home-manager.users.${username} = {config, lib, ...}: {
+-    imports = [inputs.claude-waybar.homeManagerModules.default];
++    imports = [
++      inputs.claude-waybar.homeManagerModules.default
++      inputs.os-rise.homeManagerModules.default
++    ];
++
++    # OS Rise. Set enable to false and rebuild to get the old desktop back, exactly as it was.
++    programs.osRise = {
++      enable = true;
++      walkerCss = ../../modules/home/walker/themes/spotlight.css;
++      settings.modules.gate.options = {
++        pamService = "os-rise-gate";
++        fpService = "os-rise-fp";
++        fingerprint = true;
++      };
++    };
+ 
+     programs.claudeWaybar = {
+       enable = true;
+diff --git a/modules/home/hyprland/binds.nix b/modules/home/hyprland/binds.nix
+index e669686..1b34bfc 100644
+--- a/modules/home/hyprland/binds.nix
++++ b/modules/home/hyprland/binds.nix
+@@ -1,4 +1,9 @@
+-{host, ...}: let
++{
++  host,
++  config,
++  lib,
++  ...
++}: let
+   vars = import ../../../hosts/${host}/variables.nix;
+   inherit
+     (vars)
+@@ -8,6 +13,19 @@
+     #fileManager
+     ;
+   launcherChoice = vars.launcherChoice or "walker";
++  # OS Rise owns these keys while it is on (command line, War Table, worlds, brightness, roll).
++  osRiseOn = config.programs.osRise.enable or false;
++  osRiseRoll = osRiseOn && (config.programs.osRise.rollBinds or false);
++  takenByOsRise = b: let
++    k = lib.replaceStrings [" "] [""] b;
++  in
++    osRiseOn
++    && (lib.hasPrefix "$modifier,D," k
++      || lib.hasPrefix "$modifier,TAB," k
++      || lib.hasPrefix "$modifierSHIFT,W," k
++      || lib.hasInfix "XF86MonBrightness" k
++      || lib.hasInfix "swaync-client" k
++      || (osRiseRoll && lib.hasInfix ",movewindow," k));
+ 
+   # Noctalia-specific bindings (only included when barChoice == "noctalia")
+   noctaliaBind =
+@@ -61,7 +79,7 @@
+     else [];
+ in {
+   wayland.windowManager.hyprland.settings = {
+-    bindd =
++    bindd = builtins.filter (b: !takenByOsRise b) (
+       noctaliaBind
+       ++ walkerBind
+       ++ rofiBind
+@@ -179,7 +197,7 @@ in {
+         ",XF86AudioPrev, Previous Track, exec, playerctl previous"
+         ",XF86MonBrightnessDown, Brightness Down, exec, brightnessctl set 5%-"
+         ",XF86MonBrightnessUp, Brightness Up, exec, brightnessctl set +5%"
+-      ];
++      ]);
+ 
+     bindm = [
+       "$modifier, mouse:272, movewindow"
+diff --git a/modules/home/hyprland/exec-once.nix b/modules/home/hyprland/exec-once.nix
+index 496ad06..10b6544 100644
+--- a/modules/home/hyprland/exec-once.nix
++++ b/modules/home/hyprland/exec-once.nix
+@@ -1,4 +1,9 @@
+-{host, ...}: let
++{
++  host,
++  config,
++  lib,
++  ...
++}: let
+   vars = import ../../../hosts/${host}/variables.nix;
+   inherit
+     (vars)
+@@ -28,9 +33,12 @@
+       "sh -lc 'sleep 2 && (qs-wallpapers-restore || waypaper --wallpaper ${stylixImage} --backend swww) >/dev/null 2>&1 || true'"
+     ]
+     else [];
++  # While OS Rise is on it draws the bar and the wallpaper, shows notifications, Wi-Fi and the overview.
++  osRiseOn = config.programs.osRise.enable or false;
++  takenByOsRise = c: osRiseOn && (c == "qs -c overview" || lib.any (w: lib.hasInfix w c) ["waybar" "swaync" "nm-applet" "swww"]);
+ in {
+   wayland.windowManager.hyprland.settings = {
+-    exec-once =
++    exec-once = builtins.filter (c: !takenByOsRise c) (
+       [
+         "wl-paste --type text --watch cliphist store" # Saves text
+         "wl-paste --type image --watch cliphist store" # Saves images
+@@ -40,6 +48,7 @@ in {
+         "systemctl --user start hyprpolkitagent"
+         "qs -c overview" # Start quickshell-overview daemon
+       ]
+-      ++ noctaliaExec ++ waybarExec;
++      ++ noctaliaExec ++ waybarExec
++    );
+   };
+ }
+diff --git a/modules/home/hyprland/hypridle.nix b/modules/home/hyprland/hypridle.nix
+index 3762aac..483a6f2 100644
+--- a/modules/home/hyprland/hypridle.nix
++++ b/modules/home/hyprland/hypridle.nix
+@@ -1,4 +1,10 @@
+-{...}: {
++{config, ...}: let
++  # OS Rise locks with its own lock screen; hyprlock steps in if the cockpit isn't running.
++  lock =
++    if config.programs.osRise.enable or false
++    then "qs -c os-rise ipc call gate lock || hyprlock"
++    else "hyprlock";
++in {
+   services = {
+     hypridle = {
+       enable = true;
+@@ -6,12 +12,12 @@
+         general = {
+           after_sleep_cmd = "hyprctl dispatch dpms on";
+           ignore_dbus_inhibit = false;
+-          lock_cmd = "hyprlock";
++          lock_cmd = lock;
+         };
+         listener = [
+           {
+             timeout = 900;
+-            on-timeout = "hyprlock";
++            on-timeout = lock;
+           }
+           {
+             timeout = 1200;

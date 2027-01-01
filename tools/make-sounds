@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Synthesize the UI sounds: a soft brush draw and a deflect "tink" (spec 5.5), and what a wrong password does (scare1-3).
+Stdlib only; writes shell/assets/sounds/*.wav (22.05 kHz mono, a few KB each). Re-run to tweak."""
+
+import math
+import pathlib
+import random
+import struct
+import wave
+
+RATE = 22050
+OUT = pathlib.Path(__file__).resolve().parents[1] / "shell/assets/sounds"
+
+
+def write(name, samples):
+    OUT.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(OUT / name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 32000)) for s in samples))
+
+
+def draw(dur=0.22):
+    """Filtered noise swell: a brush across paper."""
+    rnd, n, out, lp = random.Random(7), int(RATE * dur), [], 0.0
+    for i in range(n):
+        t = i / n
+        env = math.sin(math.pi * t) ** 2
+        lp += (rnd.uniform(-1, 1) - lp) * (0.05 + 0.25 * t)
+        out.append(lp * env * 0.55)
+    return out
+
+
+def tink(dur=0.18):
+    """Short bright strike with a fast decay: a parried blade."""
+    n = int(RATE * dur)
+    return [(math.sin(2 * math.pi * 2800 * i / RATE) * 0.6 + math.sin(2 * math.pi * 4200 * i / RATE) * 0.25) * math.exp(-i / (RATE * 0.035)) * 0.5 for i in range(n)]
+
+
+def scare(hits):
+    """An indrawn breath, a cut, then shrieking strings over a deep blow. Timed like scare() in modules/gate/gate.js."""
+    rnd, first, apart, tail = random.Random(hits), 0.45, 0.45, 0.60 + hits * 0.45
+    n = int(RATE * (first + (hits - 1) * apart + tail))
+    out, lp, hp = [0.0] * n, 0.0, 0.0
+    for i in range(int(RATE * first * 0.93)):   # the breath: noise that opens up and stops dead
+        k = i / (RATE * first)
+        lp += (rnd.uniform(-1, 1) - lp) * (0.03 + 0.4 * k ** 3)
+        out[i] = lp * k ** 2.4 * 0.55
+    for h in range(hits):
+        at, last = first + h * apart, h == hits - 1
+        long = tail if last else apart - 0.15
+        phases = [rnd.random() for _ in range(7)]
+        base = 830 * 1.19 ** h
+        for i in range(int(RATE * long)):
+            t, j = i / RATE, int(at * RATE) + i
+            if j >= n: break
+            env = min(1, t / 0.004) * (math.exp(-t * (2.1 if last else 3.2)) if last else 1) * min(1, (long - t) / 0.02)
+            bend, s = 1 + 0.07 * math.exp(-t * 18) - 0.05 * t + 0.012 * math.sin(2 * math.pi * 7.5 * t), 0.0
+            for v in range(7):
+                phases[v] = (phases[v] + base * bend * (1, 1.059, 1.414, 1.498, 2.12, 0.5, 2.83)[v] / RATE) % 1
+                s += (2 * phases[v] - 1) * (0.2, 0.2, 0.16, 0.14, 0.1, 0.12, 0.06)[v]
+            x = rnd.uniform(-1, 1)
+            hp = x - hp * 0.35
+            blow = math.sin(2 * math.pi * (52 * t + 1.9 * (1 - math.exp(-t * 22)))) * math.exp(-t * 3.4)
+            out[j] = math.tanh((s * 0.75 + hp * 0.5 * math.exp(-t * 26) + blow * 0.8) * 1.3) * env * (0.70 + 0.15 * h / 2)
+    return out
+
+
+if __name__ == "__main__":
+    for hits in (1, 2, 3):
+        write(f"scare{hits}.wav", scare(hits))
+    write("draw.wav", draw())
+    write("tink.wav", tink())
+    print("wrote", ", ".join(str(p.name) for p in sorted(OUT.glob("*.wav"))))

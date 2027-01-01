@@ -1,0 +1,14 @@
+{
+  "id": "storehouse",
+  "kind": "surface",
+  "label": "Storehouse (disk and memory)",
+  "variants": {"panel": "Storehouse.qml"},
+  "default": "panel",
+  "preload": true,
+  "options": {
+    "mounts": {"type": "list", "default": ["/home", "/mnt/drive1", "/mnt/drive2"], "label": "Disks to watch"},
+    "warnPct": {"type": "int", "default": 85, "label": "Warn at (%)", "min": 50, "max": 99, "step": 1, "unit": "%"},
+    "critPct": {"type": "int", "default": 95, "label": "Critical at (%)", "min": 50, "max": 99, "step": 1, "unit": "%"},
+    "projectRoots": {"type": "list", "default": ["~/Drive1/projects", "/mnt/drive1/projects"], "label": "Project folders (for build-folder cleanup)"}
+  }
+}

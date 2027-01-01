@@ -1,0 +1,12 @@
+{
+  "id": "warm",
+  "kind": "service",
+  "label": "Keep apps ready",
+  "variants": { "main": "Main.qml" },
+  "default": "main",
+  "preload": true,
+  "options": {
+    "files": { "type": "bool", "default": false, "label": "Thunar: opens faster, costs a little memory. Luciole, the main file explorer, needs no help" },
+    "chrome": { "type": "bool", "default": false, "label": "Chrome: stays loaded after you close it, so it reopens in about half a second. Holds several hundred MB all day; off because this laptop is often short of memory" }
+  }
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for the Orca CLI: two agent panes and a plain shell.
+cat <<'JSON'
+{"ok":true,"result":{"terminals":[
+ {"handle":"h1","tabId":"t1","leafId":"l1","worktreePath":"/p/scora","title":"fix tests","agentIdentity":"claude"},
+ {"handle":"h2","tabId":"t2","leafId":"l2","worktreePath":"/p/atlas","title":"plan","agentIdentity":"codex"},
+ {"handle":"h3","tabId":"t3","leafId":"l3","worktreePath":"","title":"~","agentIdentity":null}]}}
+JSON
