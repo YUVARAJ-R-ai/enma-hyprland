@@ -1,7 +1,7 @@
 {
  "hyprland-horror-lockscreen": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-horror-lockscreen.git",
-  "rev": "108d61a6b2fdee1f30ac27f4246e05bf4cee6296",
+  "rev": "3921d5d5b80a0d15376be65f1b308d6436fb806d",
   "hash": "a9300608e8e446115b496994fdaa960c96d76bea66ca0e0a73e540dc9e376d7a",
   "files": {
    "modules/gate": "shell/modules/gate",
@@ -14,8 +14,8 @@
  },
  "hyprland-animated-dock": {
   "url": "https://github.com/YUVARAJ-R-ai/hyprland-animated-dock.git",
-  "rev": "2f196ca715fa77d482ecf75be76fcfaa8e07210f",
-  "hash": "807c850d75463da1fdf893aa3edcf8220e289c44321e9af7d3f4f1695ddf577c",
+  "rev": "71103dadb759e43572ebc1d94d526b0937050389",
+  "hash": "7acbe351220b15ae00a19290fd48807a6afdf286576150862d094fd69e227972",
   "files": {
    "services/themes": "shell/services/themes",
    "worlds": "shell/worlds",
